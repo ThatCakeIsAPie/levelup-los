@@ -184,3 +184,43 @@ export function usePersonLookup(): (
     [people],
   );
 }
+
+export interface CardTaskLookup {
+  task: CardTask;
+  board: CardBoard;
+  cardId: string;
+  cardName: string | null;
+}
+
+/** Visible card tasks keyed by id, with their board and card subject's name (for Inbox notifications). */
+export function useCardTaskIndex(): ReadonlyMap<string, CardTaskLookup> {
+  const tasks = useCardTasksStore((s) => s.tasks);
+  const people = usePeopleStore((s) => s.people);
+  const entries = useCustomerPipelineStore((s) => s.entries);
+  const viewer = useViewer();
+  return useMemo(() => {
+    const out = new Map<string, CardTaskLookup>();
+    if (!viewer || viewer.role === "candidate") return out;
+    const visible = visibleIdSet(people, viewer);
+    const personName = new Map(people.map((p) => [p.id, p.name]));
+    const entryName = new Map(visibleEntries(entries, people, viewer).map((e) => [e.id, e.name]));
+    for (const task of tasks) {
+      if (task.personId && visible.has(task.personId)) {
+        out.set(task.id, {
+          task,
+          board: "recruiting",
+          cardId: task.personId,
+          cardName: personName.get(task.personId) ?? null,
+        });
+      } else if (task.entryId && entryName.has(task.entryId)) {
+        out.set(task.id, {
+          task,
+          board: "customer",
+          cardId: task.entryId,
+          cardName: entryName.get(task.entryId) ?? null,
+        });
+      }
+    }
+    return out;
+  }, [tasks, people, entries, viewer]);
+}

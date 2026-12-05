@@ -45,6 +45,7 @@ export interface ToolDef {
 }
 
 const PATCH_FIELDS = ["name", "phone", "email", "location", "notes"] as const;
+const CUSTOMER_PATCH_FIELDS = ["full_name", "phone", "email", "location", "notes"] as const;
 const PROFILE_FIELDS = ["full_name", "phone", "email", "location"] as const;
 
 /** Contact fields in the terms of vCard (RFC 6350): said once, in every description that has them. */
@@ -711,6 +712,215 @@ export const TOOLS: readonly ToolDef[] = [
     params: (a) => [a.from ?? null, a.until ?? null],
   },
   ...CARD_TOOLS,
+  {
+    name: "list_pipeline_columns",
+    description: [
+      "List the columns on the recruiting pipeline board that move_pipeline_card accepts, in board order, using the team's effective stage names.",
+      "Columns in the Registered band (Registered and any steps after it) are omitted: moving a prospect to Registered cannot be done through this connector and must be done in the app.",
+      "Arguments: person_id (optional: a prospect to inspect their sponsor's board, or a visible team member to inspect their board; leave out for the connected person's own board).",
+      "Result: {board: 'recruiting', owner {id, full_name}, columns [{id, name, band, kind}]}. Pass a column's `id` to move_pipeline_card.",
+    ].join(" "),
+    write: false,
+    properties: {
+      person_id: {
+        type: "string",
+        description:
+          "Optional prospect or visible team member id to list that board's columns (default: the connected person's own board).",
+        min: 1,
+        max: 100,
+      },
+    },
+    sql: "select public.agent_list_pipeline_columns($1::text) as r",
+    params: (a) => [a.person_id ?? null],
+  },
+  {
+    name: "move_pipeline_card",
+    description: [
+      "Move a visible prospect's card on the recruiting board to another column short of Registered (or an outcome column such as referral_source, not_interested or do_not_contact), through move_pipeline_card.",
+      "Never moves a prospect into Registered or any step after Registered (register them in the app), and never moves a registered team member or a customer.",
+      "Use list_pipeline_columns first to get the valid column ids (including custom steps). Result: the updated card as list_cards shows it, plus `from_column` (the previous column id, or null if the card had no stored row yet), and a `note` when the card was already in that column.",
+    ].join(" "),
+    write: true,
+    properties: {
+      person_id: {
+        type: "string",
+        description: "The prospect's id (from list_prospects or list_cards).",
+        min: 1,
+        max: 100,
+        required: true,
+      },
+      to_column: {
+        type: "string",
+        description:
+          "Target column id from list_pipeline_columns (never registered or a step after it).",
+        min: 1,
+        max: 100,
+        required: true,
+      },
+    },
+    sql: "select public.agent_move_pipeline_card($1::text, $2::text) as r",
+    params: (a) => [a.person_id, a.to_column],
+  },
+  {
+    name: "add_customer",
+    description: [
+      "Add a customer owned by the connected person. Customers are private to their owner.",
+      VCARD,
+      "Arguments: full_name (required, 1 to 120 characters) and optional phone, email, location, notes.",
+      "Result: the stored customer {id, full_name, phone, email, location, notes, owner_id, owner_name}.",
+    ].join(" "),
+    write: true,
+    properties: {
+      full_name: {
+        type: "string",
+        description: "The customer's full name.",
+        min: 1,
+        max: 120,
+        required: true,
+      },
+      phone: { type: "string", description: "Phone number (optional).", max: 40 },
+      email: { type: "string", description: "E-mail address (optional).", max: 200 },
+      location: { type: "string", description: "Location (optional).", max: 200 },
+      notes: { type: "string", description: "Notes (optional).", max: 4000 },
+    },
+    sql: "select public.agent_add_customer($1::text, $2::text, $3::text, $4::text, $5::text) as r",
+    params: (a) => [
+      a.full_name,
+      a.phone ?? null,
+      a.email ?? null,
+      a.location ?? null,
+      a.notes ?? null,
+    ],
+  },
+  {
+    name: "update_customer",
+    description: [
+      "Change one of the connected person's own customers: full_name, phone, email, location or notes. Send the id and only the fields to change; null clears phone, email, location or notes (not full_name).",
+      VCARD,
+      "Nothing else about a customer can be changed through this connector, and a field outside that list is refused. Result: the stored customer {id, full_name, phone, email, location, notes, owner_id, owner_name}.",
+    ].join(" "),
+    write: true,
+    requireOneOf: CUSTOMER_PATCH_FIELDS,
+    properties: {
+      id: {
+        type: "string",
+        description: "The customer's id (from list_customers).",
+        min: 1,
+        max: 100,
+        required: true,
+      },
+      full_name: { type: "string", description: "New full name.", min: 1, max: 120 },
+      phone: {
+        type: "string",
+        description: "New phone number, or null to clear.",
+        max: 40,
+        nullable: true,
+      },
+      email: {
+        type: "string",
+        description: "New e-mail address, or null to clear.",
+        max: 200,
+        nullable: true,
+      },
+      location: {
+        type: "string",
+        description: "New location, or null to clear.",
+        max: 200,
+        nullable: true,
+      },
+      notes: {
+        type: "string",
+        description: "New notes (replaces the old text), or null to clear.",
+        max: 4000,
+        nullable: true,
+      },
+    },
+    sql: "select public.agent_update_customer($1::text, $2::text::jsonb) as r", // ::text::jsonb: postgres.js double-encodes a string bound as jsonb
+    params: (a) => {
+      const patch: Record<string, Json> = {};
+      for (const k of CUSTOMER_PATCH_FIELDS) if (k in a) patch[k] = a[k];
+      return [a.id, JSON.stringify(patch)];
+    },
+  },
+  {
+    name: "log_check_in",
+    description: [
+      "Log ONE manual check-in (contact log entry) with a visible person (a prospect, team member or customer; never yourself). Dates are ISO 8601 (YYYY-MM-DD); there is no external standard for the rest.",
+      "date defaults to the team's today (not in the future, not before 2000-01-01). note is optional (up to 2000 characters).",
+      "Result: {id, person {id, full_name}, by {id, full_name}, date, note, source: 'manual', created_at}. Not deduplicated: logging twice makes two entries.",
+    ].join(" "),
+    write: true,
+    properties: {
+      person_id: {
+        type: "string",
+        description:
+          "The person's id (from list_prospects, list_team or list_customers; never yourself).",
+        min: 1,
+        max: 100,
+        required: true,
+      },
+      note: {
+        type: "string",
+        description: "Optional note about the check-in, at most 2000 characters.",
+        max: 2000,
+        nullable: true,
+      },
+      date: {
+        type: "date",
+        description:
+          "The day of the check-in, YYYY-MM-DD (default the team's today; not in the future).",
+      },
+    },
+    sql: "select public.agent_log_check_in($1::text, $2::text, $3::date) as r",
+    params: (a) => [a.person_id, a.note ?? null, a.date ?? null],
+  },
+  {
+    name: "list_check_ins",
+    description: [
+      "List check-ins (contact log entries) for visible people, newest first. Dates are ISO 8601 (YYYY-MM-DD); there is no external standard for the rest.",
+      "Arguments: person_id (optional: filter to one visible person; when given without from/until, returns all their check-ins), from and until (YYYY-MM-DD, both inclusive; when person_id is omitted, defaults to the last 30 days ending on the team's today, at most 367 days), limit (default 50, at most 200), offset.",
+      "Result: {total, limit, offset, from?, until?, check_ins [{id, person {id, full_name}, by {id, full_name} | null, date, note, source, created_at}], note?}.",
+    ].join(" "),
+    write: false,
+    properties: {
+      person_id: {
+        type: "string",
+        description: "Optional visible person id to filter check-ins to.",
+        min: 1,
+        max: 100,
+      },
+      from: {
+        type: "date",
+        description: "First day, YYYY-MM-DD (inclusive; default 29 days before until).",
+      },
+      until: {
+        type: "date",
+        description: "Last day, YYYY-MM-DD (inclusive; default the team's today).",
+      },
+      limit: {
+        type: "integer",
+        description: "How many to return, 1 to 200 (default 50).",
+        min: 1,
+        max: 200,
+        default: 50,
+      },
+      offset: {
+        type: "integer",
+        description: "How many to skip (default 0).",
+        min: 0,
+        max: 100000,
+        default: 0,
+      },
+    },
+    sql: "select public.agent_list_check_ins($1::text, $2::date, $3::date, $4::int, $5::int) as r",
+    params: (a) => [
+      a.person_id ?? null,
+      a.from ?? null,
+      a.until ?? null,
+      a.limit ?? 50,
+      a.offset ?? 0,
+    ],
+  },
 ];
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

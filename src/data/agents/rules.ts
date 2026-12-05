@@ -70,6 +70,12 @@ const TOOL_LABEL: Record<string, string> = {
   update_card_task: "Changed a card task",
   complete_card_task: "Ticked a card task",
   add_card_note: "Added a card note",
+  list_pipeline_columns: "Listed pipeline columns",
+  move_pipeline_card: "Moved a pipeline card",
+  add_customer: "Added a customer",
+  update_customer: "Changed a customer",
+  log_check_in: "Logged a check-in",
+  list_check_ins: "Listed check-ins",
 };
 
 /** A short label for a tool; a name that is not known is shown as it is. */
@@ -92,16 +98,19 @@ export interface AuditEntry {
 /**
  * The person's name for the tools that are about one person, nothing for any other tool: an added
  * prospect by the name that was sent (or stored), a changed one by its stored name (the new one, else
- * the one it had), a looked-up person by the name the tool recorded, a card tool by its card's person.
- * A refused call about a person the caller cannot see has no name to show.
+ * the one it had), a looked-up person or check-in or added customer by the name the tool recorded,
+ * a card tool by its card's person. A refused call about a person the caller cannot see has no name
+ * to show.
  */
 export function entryPersonName(e: AuditEntry): string | null {
   const clean = (s: string | null) => (s && s.trim() ? s : null);
   if (e.tool === "add_prospect") return clean(e.newName) ?? clean(e.argsName);
-  if (e.tool === "update_prospect") return clean(e.newName) ?? clean(e.oldName);
-  if (e.tool === "get_person") return clean(e.newName);
-  // The card tools record the card's person (new_values, and old_values for a changed task); the
-  // listing tools are about many cards and record none.
+  if (e.tool === "update_prospect" || e.tool === "update_customer")
+    return clean(e.newName) ?? clean(e.oldName);
+  if (e.tool === "get_person" || e.tool === "add_customer" || e.tool === "log_check_in")
+    return clean(e.newName);
+  // The card tools record the card's person (new_values, and old_values for a changed task/move);
+  // the listing tools are about many cards and record none.
   if (CARD_PERSON_TOOLS.includes(e.tool)) return clean(e.newName) ?? clean(e.oldName);
   return null;
 }
@@ -113,6 +122,7 @@ const CARD_PERSON_TOOLS = [
   "update_card_task",
   "complete_card_task",
   "add_card_note",
+  "move_pipeline_card",
 ];
 
 /** A call the connector or a tool turned down, or one that failed (the connector writes these prefixes). */

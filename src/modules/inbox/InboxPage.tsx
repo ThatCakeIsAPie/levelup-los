@@ -77,7 +77,7 @@ export function InboxPage() {
               ? "Drafts to approve and reports to review show up here."
               : chats
                 ? "Mentions, replies, wins and check-ins from your chats show up here."
-                : "Requests to see your pipeline numbers, and the answers to yours, show up here."
+                : "Assigned tasks and requests to see your pipeline numbers show up here."
           }
         />
       ) : (
