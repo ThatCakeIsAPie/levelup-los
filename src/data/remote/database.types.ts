@@ -2124,7 +2124,12 @@ export type Database = {
           context: NonNullable<Json>;
           created_at: string;
           id: string;
+          last_reply_at: string | null;
           message: string;
+          needs_admin_reply: boolean;
+          outcome_at: string | null;
+          outcome_by: string | null;
+          outcome_reason: string | null;
           person_id: string | null;
           screenshot_path: string | null;
           status: string;
@@ -2135,7 +2140,12 @@ export type Database = {
           context?: NonNullable<Json>;
           created_at?: string;
           id?: string;
+          last_reply_at?: string | null;
           message: string;
+          needs_admin_reply?: boolean;
+          outcome_at?: string | null;
+          outcome_by?: string | null;
+          outcome_reason?: string | null;
           person_id?: string | null;
           screenshot_path?: string | null;
           status?: string;
@@ -2145,13 +2155,39 @@ export type Database = {
           context?: NonNullable<Json>;
           created_at?: string;
           id?: string;
+          last_reply_at?: string | null;
           message?: string;
+          needs_admin_reply?: boolean;
+          outcome_at?: string | null;
+          outcome_by?: string | null;
+          outcome_reason?: string | null;
           person_id?: string | null;
           screenshot_path?: string | null;
           status?: string;
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "feedback_outcome_by_fkey";
+            columns: ["outcome_by"];
+            isOneToOne: false;
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "feedback_outcome_by_fkey";
+            columns: ["outcome_by"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "feedback_outcome_by_fkey";
+            columns: ["outcome_by"];
+            isOneToOne: false;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "feedback_person_id_fkey";
             columns: ["person_id"];
@@ -2178,6 +2214,66 @@ export type Database = {
             columns: ["workspace_id"];
             isOneToOne: false;
             referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      feedback_replies: {
+        Row: {
+          author_id: string | null;
+          author_name: string;
+          body: string;
+          created_at: string;
+          feedback_id: string;
+          id: string;
+          is_admin: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id?: string | null;
+          author_name?: string;
+          body: string;
+          created_at?: string;
+          feedback_id: string;
+          id?: string;
+          is_admin?: boolean;
+        };
+        Update: {
+          author_id?: string | null;
+          author_name?: string;
+          body?: string;
+          created_at?: string;
+          feedback_id?: string;
+          id?: string;
+          is_admin?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "feedback_replies_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "feedback_replies_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "feedback_replies_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "feedback_replies_feedback_id_fkey";
+            columns: ["feedback_id"];
+            isOneToOne: false;
+            referencedRelation: "feedback";
             referencedColumns: ["id"];
           },
         ];
@@ -5226,6 +5322,7 @@ export type Database = {
         Args: { p_board: string; p_booked: string; p_owner: string; p_to: string };
         Returns: boolean;
       };
+      can_access_feedback: { Args: { p_feedback_id: string }; Returns: boolean };
       can_dm: { Args: { a: string; b: string }; Returns: boolean };
       can_edit_conversation: { Args: { p_conversation_id: string }; Returns: boolean };
       can_invite_person: { Args: { p_person_id: string }; Returns: boolean };
