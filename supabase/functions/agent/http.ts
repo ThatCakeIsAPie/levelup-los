@@ -34,8 +34,11 @@ async function drain(reader: ReadableStreamDefaultReader<Uint8Array> | null): Pr
   }
 }
 
-/** Read a JSON body of at most `max` bytes; an empty body is `null`. */
-export async function readJson(req: Request, max: number): Promise<Body> {
+/** Read a text body of at most `max` bytes (always draining oversized bodies first). */
+export async function readText(
+  req: Request,
+  max: number,
+): Promise<{ ok: true; raw: string } | { ok: false; status: number }> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > max) {
     await drain(req.body ? req.body.getReader() : null);
@@ -58,10 +61,50 @@ export async function readJson(req: Request, max: number): Promise<Body> {
     }
     raw += dec.decode();
   }
-  if (raw.trim() === "") return { ok: true, value: null, raw };
+  return { ok: true, raw };
+}
+
+/** Read a JSON body of at most `max` bytes; an empty body is `null`. */
+export async function readJson(req: Request, max: number): Promise<Body> {
+  const r = await readText(req, max);
+  if (!r.ok) return r;
+  if (r.raw.trim() === "") return { ok: true, value: null, raw: r.raw };
   try {
-    return { ok: true, value: JSON.parse(raw), raw };
+    return { ok: true, value: JSON.parse(r.raw), raw: r.raw };
   } catch {
     return { ok: false, status: 400 };
   }
+}
+
+export type ParamsBody =
+  { ok: true; params: Record<string, string> } | { ok: false; status: number };
+
+/**
+ * Read an OAuth form (`application/x-www-form-urlencoded`, RFC 6749) or JSON object body of at
+ * most `max` bytes into flat string parameters.
+ */
+export async function readFormOrJson(req: Request, max: number): Promise<ParamsBody> {
+  const r = await readText(req, max);
+  if (!r.ok) return r;
+  const ct = (req.headers.get("content-type") ?? "").toLowerCase();
+  if (ct.includes("application/json")) {
+    if (r.raw.trim() === "") return { ok: true, params: {} };
+    try {
+      const parsed = JSON.parse(r.raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { ok: false, status: 400 };
+      }
+      const params: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === "string") params[k] = v;
+      }
+      return { ok: true, params };
+    } catch {
+      return { ok: false, status: 400 };
+    }
+  }
+  const sp = new URLSearchParams(r.raw);
+  const params: Record<string, string> = {};
+  for (const [k, v] of sp.entries()) params[k] = v;
+  return { ok: true, params };
 }

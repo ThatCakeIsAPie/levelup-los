@@ -282,7 +282,7 @@ select is((select array_agg(x order by x collate "C") from jsonb_array_elements_
   (select array_agg(substr(p.proname::text, 7) order by p.proname::text collate "C") from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'agent\_%' and p.prosrc like '%agent_private.ctx(false)%'),
   'a read connection can call exactly the tools that ask for read access');
-select is(jsonb_array_length(public.agent_whoami() -> 'can'), 11, 'eleven of them (the people, event and card reads)');
+select is(jsonb_array_length(public.agent_whoami() -> 'can'), 13, 'thirteen of them (the people, event, card, column and check-in reads)');
 select is(public.agent_whoami() -> 'can' ? 'log_learning', false, 'and not log_learning');
 select is(public.agent_whoami() ->> 'access', 'read', 'access is still shown');
 
