@@ -132,6 +132,11 @@ async function open(person: { personId: string; name: string }, token: number): 
   };
   const onOnline = () =>
     scheduleRefresh(["crm", "chat", "library", "pipeline", "directory", "counts"]);
+  const onBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (!isBusy()) return;
+    e.preventDefault();
+    e.returnValue = "";
+  };
   let lastFocusRefresh = Date.now();
   const timer = setInterval(
     () => scheduleRefresh(["crm", "library", "pipeline", "directory", "counts"]),
@@ -143,6 +148,7 @@ async function open(person: { personId: string; name: string }, token: number): 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     window.addEventListener("online", onOnline);
+    window.addEventListener("beforeunload", onBeforeUnload);
   }
 
   current = {
@@ -154,6 +160,7 @@ async function open(person: { personId: string; name: string }, token: number): 
         window.removeEventListener("focus", onFocus);
         document.removeEventListener("visibilitychange", onFocus);
         window.removeEventListener("online", onOnline);
+        window.removeEventListener("beforeunload", onBeforeUnload);
       }
     },
   };

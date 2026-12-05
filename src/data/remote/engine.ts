@@ -178,6 +178,13 @@ const deleting = new Map<string, Map<string, number>>();
 let flushScheduled = false;
 let queue: Promise<void> = Promise.resolve();
 let pendingBatches = 0;
+let batchSeq = 0;
+/**
+ * Per (table, key): highest batch seq invalidated by a failed write. Queued
+ * follow-up batches whose seq <= this value were diffed against a failed
+ * optimistic baseline and must be skipped rather than sending a partial delta.
+ */
+const abortedUpTo = new Map<string, number>();
 /** Keys with a write in flight, per table (remote changes for them wait). */
 const inflight = new Map<string, Map<string, number>>();
 const deferred = new Map<string, { table: string; upsert?: Row; del?: Row }>();
@@ -301,6 +308,7 @@ export function stopEngine(): void {
   inflight.clear();
   deleting.clear();
   deferred.clear();
+  abortedUpTo.clear();
 }
 
 /**
@@ -423,12 +431,13 @@ function count(map: Map<string, Map<string, number>>, ops: Op[], delta: number) 
 function enqueue(ops: Op[]) {
   localVersion++;
   pendingBatches++;
+  const seq = ++batchSeq;
   const deletes = ops.filter((o) => o.kind === "delete");
   count(inflight, ops, 1);
   count(deleting, deletes, 1);
   const gen = generation;
   queue = queue
-    .then(() => execute(ops, gen))
+    .then(() => execute(ops, gen, seq))
     .catch((e) => console.error("[sync] unexpected", e))
     .finally(() => {
       pendingBatches--;
@@ -439,16 +448,22 @@ function enqueue(ops: Op[]) {
     });
 }
 
-async function execute(ops: Op[], gen: number): Promise<void> {
+async function execute(ops: Op[], gen: number, seq: number): Promise<void> {
   const c = ctx;
   if (!c || gen !== generation) return;
+  // Drop ops queued against an optimistic baseline that has since rolled back.
+  const liveOps = ops.filter((o) => {
+    const cutoff = abortedUpTo.get(`${o.spec.table}\u0002${o.key}`);
+    return cutoff === undefined || seq > cutoff;
+  });
+  if (!liveOps.length) return;
   // Signed out or someone else signed in meanwhile: send nothing more (the
   // client would send it with the next person's session).
   const stale = () => gen !== generation;
-  const upserts = ops
+  const upserts = liveOps
     .filter((o) => o.kind !== "delete")
     .sort((a, b) => orderOf(a.spec.table) - orderOf(b.spec.table));
-  const deletes = ops
+  const deletes = liveOps
     .filter((o) => o.kind === "delete")
     .sort((a, b) => orderOf(b.spec.table) - orderOf(a.spec.table));
 
@@ -477,6 +492,7 @@ async function execute(ops: Op[], gen: number): Promise<void> {
   }
 
   if (failed.length && gen === generation) {
+    for (const o of failed) abortedUpTo.set(`${o.spec.table}\u0002${o.key}`, batchSeq);
     revert(failed);
     errorHandler(
       firstError,

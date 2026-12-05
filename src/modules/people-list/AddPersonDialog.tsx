@@ -246,8 +246,7 @@ function AddPersonForm({
                     onClick={() => field.onChange(value)}
                     className={cn(
                       "rounded-lg py-1.5 text-[12.5px] font-semibold text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      field.value === value &&
-                        "bg-surface text-foreground shadow-[0_1px_2px_rgba(0,0,0,.08)]",
+                      field.value === value && "bg-surface text-foreground shadow-xs",
                     )}
                   >
                     {label}

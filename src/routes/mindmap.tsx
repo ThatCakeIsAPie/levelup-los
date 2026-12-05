@@ -10,7 +10,7 @@ import {
   Upload,
   UserSearch,
 } from "lucide-react";
-import { EmptyState, PersonAvatar, Sensitive } from "@/components/brand";
+import { EmptyState, ErrorBoundary, PersonAvatar, Sensitive } from "@/components/brand";
 import { MindmapCanvas } from "@/components/mindmap/MindmapCanvas";
 import { NodeCard } from "@/components/mindmap/NodeCard";
 import { NODE_H, NODE_W } from "@/components/mindmap/layout";
@@ -165,7 +165,9 @@ function MindmapPage() {
         {isCandidate ? (
           <SoloView root={root} me={me} />
         ) : root ? (
-          <MindmapCanvas root={root} canAdd />
+          <ErrorBoundary label="the team map">
+            <MindmapCanvas root={root} canAdd />
+          </ErrorBoundary>
         ) : ready ? (
           <div className="grid h-full place-items-center overflow-y-auto px-4 py-8">
             <EmptyState

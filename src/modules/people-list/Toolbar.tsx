@@ -94,7 +94,7 @@ function SegmentedControl({
             onClick={() => onSegment(it.value)}
             className={cn(
               "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold text-muted-foreground transition-colors hover:text-foreground",
-              on && "bg-surface text-foreground shadow-[0_1px_2px_rgba(0,0,0,.08)]",
+              on && "bg-surface text-foreground shadow-xs",
               FOCUS,
             )}
           >

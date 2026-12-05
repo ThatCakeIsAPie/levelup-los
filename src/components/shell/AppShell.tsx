@@ -1,6 +1,6 @@
 import { storageKey } from "@/lib/brand";
-import { IS_LOCAL_DEMO } from "@/lib/config";
-import { Fragment, Suspense, lazy, useState, type ReactNode } from "react";
+import { IS_LOCAL_DEMO, IS_SUPABASE } from "@/lib/config";
+import { Fragment, Suspense, lazy, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
@@ -27,6 +27,7 @@ import {
   User,
   UserCircle,
   Wallet,
+  WifiOff,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -47,7 +48,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Logo, PersonAvatar, Sensitive } from "@/components/brand";
+import { ErrorBoundary, Logo, PersonAvatar, Sensitive } from "@/components/brand";
 import { LogButton } from "@/components/log/LogButton";
 import { startFeedback, useFeedbackFlow } from "@/components/feedback/feedbackFlow";
 import { useInviteDialogStore } from "@/modules/invites/inviteDialogStore";
@@ -123,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [resetOpen, setResetOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const { starter } = useNavAccess();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
     <div className="flex h-dvh flex-col bg-app lg:pl-[212px]">
@@ -137,9 +139,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         data-scroll-restoration-id="app-main"
         id="main"
       >
+        {IS_SUPABASE && <OfflineBanner />}
         <ApprenticeNotice />
         {!starter && <SectionLinks />}
-        <RouteGuard>{children}</RouteGuard>
+        <ErrorBoundary label="this page" resetKey={pathname}>
+          <RouteGuard>{children}</RouteGuard>
+        </ErrorBoundary>
       </main>
       {/* Library player: one media element for the app, keeps playing across pages. */}
       <LazyLibraryPlayer />
@@ -161,13 +166,42 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+const subscribeOnline = (cb: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+};
+const getOnline = () => (typeof navigator === "undefined" ? true : navigator.onLine);
+
+function OfflineBanner() {
+  const online = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+  if (online) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-center gap-2 border-b border-line bg-warn-soft px-4 py-2 text-[12.5px] font-semibold text-amber-strong"
+    >
+      <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        You&rsquo;re offline — changes can&rsquo;t be saved until your connection returns.
+      </span>
+    </div>
+  );
+}
+
 function LazyLibraryPlayer() {
   const active = usePlayerStore((s) => s.itemId !== null);
   if (!active) return null;
   return (
-    <Suspense fallback={null}>
-      <LibraryPlayer />
-    </Suspense>
+    <ErrorBoundary label="the media player" compact>
+      <Suspense fallback={null}>
+        <LibraryPlayer />
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

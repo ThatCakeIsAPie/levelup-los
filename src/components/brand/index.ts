@@ -17,6 +17,7 @@ export { ActionRow } from "./ActionRow";
 export { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 export { PhoneInput } from "./PhoneInput";
 export { Sensitive } from "./Sensitive";
+export { ErrorBoundary } from "./ErrorBoundary";
 export { RatingPicker, RatingChip } from "./rating";
 export {
   STAGE_LABEL,
