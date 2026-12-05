@@ -231,6 +231,10 @@ function onLiveChange(ch: LiveChange): void {
     // Someone asked to see my numbers, or answered my request (share).
     if (ch.row.type === "stat_request" || ch.row.type === "stat_request_answered")
       scheduleRefresh(["pipeline"]);
+    // An admin replied or set an outcome on my feedback, or a sender replied back.
+    if (ch.row.type === "feedback_reply" || ch.row.type === "feedback_outcome") {
+      void import("@/data/feedback").then((m) => m.notifyFeedbackChanged());
+    }
   } else if (ch.table === "messages" && ch.type === "INSERT") {
     const author = String(ch.row.author_id ?? "");
     const known =

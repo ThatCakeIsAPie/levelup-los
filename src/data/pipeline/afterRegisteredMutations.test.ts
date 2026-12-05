@@ -158,6 +158,7 @@ describe("a registered person's card", () => {
   });
 
   it("undo removes the move and restores the card, not the person", () => {
+    const startBefore = person("4").businessStartDate;
     const id = addStep();
     const first = movePipelineCard("4", id);
     const second = movePipelineCard("4", "registered");
@@ -168,7 +169,7 @@ describe("a registered person's card", () => {
     first.undo();
     expect(pipeline().cards.find((c) => c.personId === "4")).toBeUndefined();
     expect(person("4").bizClass).toBe("apprentice");
-    expect(person("4").businessStartDate).toBe("2026-01-08");
+    expect(person("4").businessStartDate).toBe(startBefore);
   });
 
   it("can be taken off the board and put back; the person stays what they are", () => {

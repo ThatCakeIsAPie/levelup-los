@@ -16,6 +16,8 @@ export function useOpenInboxTarget() {
     else if (t.kind === "profile") navigate({ to: "/people/$id", params: { id: me } });
     else if (t.kind === "pipeline") navigate({ to: "/pipeline", search: { tab: t.tab } });
     else if (t.kind === "team") navigate({ to: "/settings/team" });
+    else if (t.kind === "feedback")
+      navigate({ to: "/settings/feedback", search: { id: t.feedbackId } });
     else if (t.conversationId) {
       navigate({
         to: "/chats/$id",

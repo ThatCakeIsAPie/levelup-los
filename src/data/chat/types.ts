@@ -149,7 +149,9 @@ export type NotificationType =
   | "checkin_logged"
   | "reaction"
   | "stat_request"
-  | "stat_request_answered";
+  | "stat_request_answered"
+  | "feedback_reply"
+  | "feedback_outcome";
 
 /**
  * `notifications` table. `refId` depends on the type: draft id

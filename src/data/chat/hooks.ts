@@ -43,7 +43,12 @@ import { joinWorkspace } from "./mutations";
 import { useFeature } from "../team/hooks";
 
 /** Notifications that don't come from chats (they stay when Chats is switched off). */
-const NOT_FROM_CHAT = new Set<string>(["stat_request", "stat_request_answered"]);
+const NOT_FROM_CHAT = new Set<string>([
+  "stat_request",
+  "stat_request_answered",
+  "feedback_reply",
+  "feedback_outcome",
+]);
 
 // ---------------------------------------------------------------------------
 // People in chat
@@ -632,7 +637,14 @@ export function useNotifications(): Notification[] {
   return useMemo(
     () =>
       all
-        .filter((n) => n.recipientId === me && (access.eligible || n.type === "checkin_logged"))
+        .filter(
+          (n) =>
+            n.recipientId === me &&
+            (access.eligible ||
+              n.type === "checkin_logged" ||
+              n.type === "feedback_reply" ||
+              n.type === "feedback_outcome"),
+        )
         .filter((n) => chats || NOT_FROM_CHAT.has(n.type))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [all, me, access.eligible, chats],
