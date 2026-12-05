@@ -11,6 +11,9 @@ import { connectorUrl, PAIRING_MINUTES, type AgentAccess } from "./text";
 /** The connector's address for this deployment's Supabase project. */
 export const CONNECTOR_URL = connectorUrl(SUPABASE_URL);
 
+/** The remote MCP endpoint URL for Claude, ChatGPT and other OAuth/MCP clients. */
+export const MCP_URL = `${CONNECTOR_URL}/mcp`;
+
 /** One of the person's connected (not revoked) agents. `label` was chosen by the agent: plain text only. */
 export interface AgentConnection {
   id: string;
@@ -26,6 +29,20 @@ export interface Pairing {
   access: AgentAccess;
   expiresAt: string;
   createdAt: string;
+}
+
+/** A registered OAuth 2.1 client shown on the `/oauth/authorize` consent screen. */
+export interface OAuthClient {
+  clientId: string;
+  clientName: string;
+  redirectUris: string[];
+}
+
+/** A one-time OAuth 2.1 authorization code created when the person clicks Allow. */
+export interface OAuthAuthorizationCode {
+  code: string;
+  expiresAt: string;
+  access: AgentAccess;
 }
 
 /** `agent_connections` is read by named columns (`key_hash` is not granted: `select *` is refused). */
@@ -57,6 +74,60 @@ export async function fetchAgentAccess(): Promise<AgentAccessInfo> {
   const { data, error } = await getSupabase().rpc("my_agent_access");
   if (error) throw fail(error, "Could not check access");
   return parseAgentAccess(data);
+}
+
+/** Look up a registered OAuth client by id for the `/oauth/authorize` consent screen. */
+export async function fetchOAuthClient(clientId: string): Promise<OAuthClient> {
+  const { data, error } = await getSupabase().rpc("get_agent_oauth_client", {
+    p_client_id: clientId,
+  });
+  if (error) throw fail(error, "Could not find this app");
+  const o = (data ?? {}) as {
+    client_id?: unknown;
+    client_name?: unknown;
+    redirect_uris?: unknown;
+  };
+  if (
+    typeof o.client_id !== "string" ||
+    typeof o.client_name !== "string" ||
+    !Array.isArray(o.redirect_uris)
+  ) {
+    throw new Error("Could not find this app");
+  }
+  return {
+    clientId: o.client_id,
+    clientName: o.client_name,
+    redirectUris: o.redirect_uris.filter((u): u is string => typeof u === "string"),
+  };
+}
+
+/** Create a one-time OAuth 2.1 authorization code after the signed-in person approves access. */
+export async function approveOAuthRequest(input: {
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: "S256";
+  access: AgentAccess;
+  resource?: string;
+}): Promise<OAuthAuthorizationCode> {
+  const { data, error } = await getSupabase().rpc("create_agent_oauth_code", {
+    p_client_id: input.clientId,
+    p_redirect_uri: input.redirectUri,
+    p_code_challenge: input.codeChallenge,
+    p_code_challenge_method: input.codeChallengeMethod,
+    p_access: input.access,
+    p_resource: input.resource,
+  });
+  if (error) throw fail(error, "Could not approve access");
+  const o = (data ?? {}) as { code?: unknown; expires_at?: unknown; access?: unknown };
+  if (typeof o.code !== "string" || typeof o.expires_at !== "string") {
+    throw new Error("Could not approve access");
+  }
+  return {
+    code: o.code,
+    expiresAt: o.expires_at,
+    access: o.access === "read" ? "read" : "write",
+  };
 }
 
 /** A one-time pairing code for the signed-in person. Throws with the server's message when refused. */

@@ -70,7 +70,8 @@ describe("the registry and the migrations agree", () => {
 
   it("has no tool that could delete, or take stage, sponsor, IBO#, LTD# or the business start date as input", () => {
     for (const t of TOOLS) {
-      expect(t.name, t.name).not.toMatch(/delete|remove|destroy|drop|stage|sponsor|move/);
+      expect(t.name, t.name).not.toMatch(/delete|remove|destroy|drop|stage|sponsor/);
+      if (t.name !== "move_pipeline_card") expect(t.name, t.name).not.toMatch(/move/);
       expect(t.sql, t.name).not.toContain(";");
       for (const k of Object.keys(t.properties)) {
         expect(k, `${t.name}.${k}`).not.toMatch(
@@ -843,6 +844,116 @@ describe("validateArgs", () => {
     expect(JSON.stringify(inputSchema(t("update_my_profile")))).not.toMatch(/ibo|ltd/i);
   });
 
+  describe("phase 3b tools (pipeline moves short of Registered, customers, check-ins)", () => {
+    it("validates list_pipeline_columns and move_pipeline_card", () => {
+      const cols = t("list_pipeline_columns");
+      expect(cols.write).toBe(false);
+      expect(validateArgs(cols, {})).toEqual({ ok: true, args: {} });
+      expect(validateArgs(cols, { person_id: "p1" })).toEqual({
+        ok: true,
+        args: { person_id: "p1" },
+      });
+      expect(validateArgs(cols, { person_id: "" })).toMatchObject({ ok: false });
+      expect(validateArgs(cols, { board: "customer" })).toMatchObject({ ok: false });
+      expect(cols.params({})).toEqual([null]);
+      expect(cols.params({ person_id: "p1" })).toEqual(["p1"]);
+
+      const mv = t("move_pipeline_card");
+      expect(mv.write).toBe(true);
+      expect(mv.description).toContain("Never moves a prospect into Registered");
+      expect(validateArgs(mv, { person_id: "p1", to_column: "first_meeting" })).toEqual({
+        ok: true,
+        args: { person_id: "p1", to_column: "first_meeting" },
+      });
+      expect(validateArgs(mv, { person_id: "p1" })).toMatchObject({ ok: false });
+      expect(validateArgs(mv, { to_column: "contact" })).toMatchObject({ ok: false });
+      expect(
+        validateArgs(mv, { person_id: "p1", to_column: "contact", stage: "ibo" }),
+      ).toMatchObject({
+        ok: false,
+      });
+      expect(mv.params({ person_id: "p1", to_column: "first_meeting" })).toEqual([
+        "p1",
+        "first_meeting",
+      ]);
+    });
+
+    it("validates add_customer and update_customer with vCard fields", () => {
+      const add = t("add_customer");
+      expect(add.write).toBe(true);
+      expect(add.description).toContain("vCard");
+      expect(validateArgs(add, { full_name: "Cora Buyer" })).toEqual({
+        ok: true,
+        args: { full_name: "Cora Buyer" },
+      });
+      expect(validateArgs(add, {})).toMatchObject({ ok: false });
+      expect(validateArgs(add, { full_name: "   " })).toMatchObject({ ok: false });
+      expect(validateArgs(add, { full_name: "Cora", owner_id: "1" })).toMatchObject({ ok: false });
+      expect(add.params({ full_name: "Cora", phone: "555-0100" })).toEqual([
+        "Cora",
+        "555-0100",
+        null,
+        null,
+        null,
+      ]);
+
+      const upd = t("update_customer");
+      expect(upd.write).toBe(true);
+      expect(upd.description).toContain("vCard");
+      expect(validateArgs(upd, { id: "c1" })).toMatchObject({ ok: false });
+      expect(validateArgs(upd, { id: "c1", phone: null, notes: "vip" })).toEqual({
+        ok: true,
+        args: { id: "c1", phone: null, notes: "vip" },
+      });
+      expect(validateArgs(upd, { id: "c1", full_name: null })).toMatchObject({ ok: false });
+      expect(validateArgs(upd, { id: "c1", monthly_volume: 100 })).toMatchObject({ ok: false });
+      expect(upd.params({ id: "c1", phone: null, notes: "vip" })).toEqual([
+        "c1",
+        JSON.stringify({ phone: null, notes: "vip" }),
+      ]);
+    });
+
+    it("validates log_check_in and list_check_ins", () => {
+      const log = t("log_check_in");
+      expect(log.write).toBe(true);
+      expect(validateArgs(log, { person_id: "p1" })).toEqual({
+        ok: true,
+        args: { person_id: "p1" },
+      });
+      expect(validateArgs(log, { person_id: "p1", note: "Called", date: "2026-11-15" })).toEqual({
+        ok: true,
+        args: { person_id: "p1", note: "Called", date: "2026-11-15" },
+      });
+      expect(validateArgs(log, { person_id: "p1", note: null })).toEqual({
+        ok: true,
+        args: { person_id: "p1", note: null },
+      });
+      expect(validateArgs(log, {})).toMatchObject({ ok: false });
+      expect(validateArgs(log, { person_id: "p1", date: "2026-02-30" })).toMatchObject({
+        ok: false,
+      });
+      expect(log.params({ person_id: "p1", note: "Hi" })).toEqual(["p1", "Hi", null]);
+
+      const list = t("list_check_ins");
+      expect(list.write).toBe(false);
+      expect(validateArgs(list, {})).toEqual({ ok: true, args: { limit: 50, offset: 0 } });
+      expect(
+        validateArgs(list, {
+          person_id: "p1",
+          from: "2026-11-01",
+          until: "2026-11-15",
+          limit: 10,
+          offset: 5,
+        }),
+      ).toEqual({
+        ok: true,
+        args: { person_id: "p1", from: "2026-11-01", until: "2026-11-15", limit: 10, offset: 5 },
+      });
+      expect(validateArgs(list, { limit: 0 })).toMatchObject({ ok: false });
+      expect(list.params({ person_id: "p1" })).toEqual(["p1", null, null, 50, 0]);
+    });
+  });
+
   it("changes data in exactly the tools that write", () => {
     expect(TOOLS.filter((x) => x.write).map((x) => x.name)).toEqual([
       "add_prospect",
@@ -854,8 +965,12 @@ describe("validateArgs", () => {
       "update_card_task",
       "complete_card_task",
       "add_card_note",
+      "move_pipeline_card",
+      "add_customer",
+      "update_customer",
+      "log_check_in",
     ]);
-    expect(TOOLS.map((x) => x.name)).toHaveLength(20);
+    expect(TOOLS.map((x) => x.name)).toHaveLength(26);
   });
 
   it("does not look names up on the prototype chain", () => {

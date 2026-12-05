@@ -208,7 +208,9 @@ select ok((select relrowsecurity from pg_class where oid = 'public.card_notes'::
 select ok(not has_table_privilege('anon', 'public.card_tasks', 'select') and not has_table_privilege('anon', 'public.card_notes', 'select'),
   'anon has no privilege on either');
 select ok(not has_table_privilege('authenticated', 'public.card_notes', 'truncate'), 'nobody truncates');
-select is((select count(*)::int from pg_trigger where tgrelid = 'public.card_tasks'::regclass and not tgisinternal), 1, 'one trigger on card_tasks (the guard)');
+select is((select array_agg(tgname::text order by tgname) from pg_trigger where tgrelid = 'public.card_tasks'::regclass and not tgisinternal),
+  array['card_tasks_guard', 'card_tasks_notify_after_delete', 'card_tasks_notify_after_write'],
+  'three triggers on card_tasks (the guard and the assignment notifications)');
 select is((select count(*)::int from pg_trigger where tgrelid in ('public.pipeline_cards'::regclass, 'public.customer_cards'::regclass) and not tgisinternal
             and tgname not in ('pipeline_cards_guard', 'customer_cards_guard', 'pipeline_cards_sync_rating')), 0, 'and none on the cards that this adds');
 

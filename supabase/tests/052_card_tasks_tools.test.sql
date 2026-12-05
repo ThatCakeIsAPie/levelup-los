@@ -236,7 +236,7 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
 select is((select array_agg(p.proname::text order by p.proname::text collate "C") from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'agent\_%card%'),
   array['agent_add_card_note', 'agent_add_card_task', 'agent_complete_card_task', 'agent_get_card', 'agent_list_card_tasks',
-        'agent_list_cards', 'agent_update_card_task'], 'seven card tools');
+        'agent_list_cards', 'agent_move_pipeline_card', 'agent_update_card_task'], 'eight card tools');
 
 -- whoami: the tools, and open_tasks -----------------------------------------------------------------------------------------------------
 select pg_temp.as_connector(2, 2);

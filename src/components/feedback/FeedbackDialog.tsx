@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ImageOff } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -87,7 +88,16 @@ function FeedbackForm({
     >
       <DialogHeader>
         <DialogTitle>Send feedback</DialogTitle>
-        <DialogDescription>Tell us what you would like changed.</DialogDescription>
+        <DialogDescription className="flex flex-wrap items-center justify-between gap-2">
+          <span>Tell us what you would like changed.</span>
+          <Link
+            to="/settings/feedback"
+            onClick={closeFeedback}
+            className="text-xs font-semibold text-primary-ink underline-offset-2 hover:underline"
+          >
+            My feedback
+          </Link>
+        </DialogDescription>
       </DialogHeader>
       <form
         className="grid gap-4"

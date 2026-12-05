@@ -4,6 +4,7 @@
 // function secret AGENT_DB_URL; without it every request is answered 503 (fail closed).
 import postgres from "npm:postgres@3.4.9";
 import { createHandler } from "./app.ts";
+import { parseExtraOrigins } from "./oauth.ts";
 import { createPostgresDb, type SqlClient } from "./pg.ts";
 
 const url = Deno.env.get("AGENT_DB_URL");
@@ -27,6 +28,8 @@ if (url) {
 const handler = createHandler({
   db: sql ? createPostgresDb(sql) : null,
   baseUrl: `${(Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "")}/functions/v1/agent`,
+  appUrl: Deno.env.get("AGENT_APP_URL"),
+  extraRedirectOrigins: parseExtraOrigins(Deno.env.get("AGENT_OAUTH_EXTRA_REDIRECT_ORIGINS")),
 });
 
 Deno.serve(handler);
