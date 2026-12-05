@@ -89,6 +89,12 @@ describe("activity entries", () => {
     expect(toolLabel("update_card_task")).toBe("Changed a card task");
     expect(toolLabel("complete_card_task")).toBe("Ticked a card task");
     expect(toolLabel("add_card_note")).toBe("Added a card note");
+    expect(toolLabel("list_pipeline_columns")).toBe("Listed pipeline columns");
+    expect(toolLabel("move_pipeline_card")).toBe("Moved a pipeline card");
+    expect(toolLabel("add_customer")).toBe("Added a customer");
+    expect(toolLabel("update_customer")).toBe("Changed a customer");
+    expect(toolLabel("log_check_in")).toBe("Logged a check-in");
+    expect(toolLabel("list_check_ins")).toBe("Listed check-ins");
     expect(toolLabel("send_carrier_pigeon")).toBe("send_carrier_pigeon");
     // A name that is an Object.prototype key is not "known".
     expect(toolLabel("constructor")).toBe("constructor");
@@ -108,22 +114,43 @@ describe("activity entries", () => {
 
   it("shows a looked-up person's name from the audit row, and nothing for a refused lookup", () => {
     expect(entryPersonName(entry({ tool: "get_person", newName: "Bea Ibo" }))).toBe("Bea Ibo");
+    expect(entryPersonName(entry({ tool: "add_customer", newName: "Cora Buyer" }))).toBe(
+      "Cora Buyer",
+    );
+    expect(entryPersonName(entry({ tool: "log_check_in", newName: "Pat Prospect" }))).toBe(
+      "Pat Prospect",
+    );
     expect(entryPersonName(entry({ tool: "get_person", newName: "  " }))).toBeNull();
     // a refused lookup carries no new values; the id it sent is not a name
     expect(entryPersonName(entry({ tool: "get_person", argsName: "agxx" }))).toBeNull();
-    for (const tool of ["list_team", "list_customers", "update_my_profile", "log_learning"])
+    expect(entryPersonName(entry({ tool: "log_check_in", argsName: "agxx" }))).toBeNull();
+    for (const tool of [
+      "list_team",
+      "list_customers",
+      "update_my_profile",
+      "log_learning",
+      "list_pipeline_columns",
+      "list_check_ins",
+    ])
       expect(entryPersonName(entry({ tool, newName: "Not Shown" })), tool).toBeNull();
   });
 
-  it("shows a prospect's name only for the prospect tools", () => {
+  it("shows a prospect's or customer's name for prospect and customer updates", () => {
     expect(entryPersonName(entry({ newName: "Zed Added", argsName: "zed" }))).toBe("Zed Added");
     expect(entryPersonName(entry({ argsName: "Sent Name" }))).toBe("Sent Name");
     expect(
       entryPersonName(entry({ tool: "update_prospect", oldName: "Old", newName: "New" })),
     ).toBe("New");
     expect(entryPersonName(entry({ tool: "update_prospect", oldName: "Old" }))).toBe("Old");
+    expect(
+      entryPersonName(entry({ tool: "update_customer", oldName: "Cora Old", newName: "Cora New" })),
+    ).toBe("Cora New");
+    expect(entryPersonName(entry({ tool: "update_customer", oldName: "Cora Old" }))).toBe(
+      "Cora Old",
+    );
     // A refused change to someone outside the person's view has no name to show.
     expect(entryPersonName(entry({ tool: "update_prospect", argsName: "ignored" }))).toBeNull();
+    expect(entryPersonName(entry({ tool: "update_customer", argsName: "ignored" }))).toBeNull();
     expect(entryPersonName(entry({ tool: "list_prospects", newName: "No" }))).toBeNull();
     expect(entryPersonName(entry({ newName: "  ", argsName: null }))).toBeNull();
   });
@@ -135,6 +162,7 @@ describe("activity entries", () => {
       "update_card_task",
       "complete_card_task",
       "add_card_note",
+      "move_pipeline_card",
     ])
       expect(entryPersonName(entry({ tool, newName: "Pat Card" })), tool).toBe("Pat Card");
     expect(entryPersonName(entry({ tool: "update_card_task", oldName: "Old Card" }))).toBe(

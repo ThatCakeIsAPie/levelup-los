@@ -5,6 +5,7 @@ import {
   CornerUpLeft,
   Eye,
   Flag,
+  ListChecks,
   Megaphone,
   MessageCircle,
   SmilePlus,
@@ -14,6 +15,7 @@ import {
 import {
   canOpenPerson,
   messagePreview,
+  useCardTaskIndex,
   useChatAccess,
   useChatPeople,
   useConversations,
@@ -24,13 +26,16 @@ import {
   useStatRequests,
   useVisibleDrafts,
   type AnnouncementDraft,
+  type CardBoard,
   type Notification,
   type StatRequest,
 } from "@/data";
+import { dueText } from "@/modules/pipeline/format";
 
 export type InboxTarget =
   | { kind: "chat"; conversationId: string; messageId?: string }
   | { kind: "person"; id: string }
+  | { kind: "card"; board: CardBoard; id: string }
   | { kind: "team" }
   | { kind: "pipeline"; tab?: "conversions" }
   | { kind: "profile" };
@@ -82,6 +87,7 @@ export function useInboxRows(): InboxRow[] {
   const events = useEvents();
   const access = useChatAccess();
   const statRequests = useStatRequests();
+  const cardTasks = useCardTaskIndex();
 
   return useMemo(() => {
     const title = new Map(convs.map((c) => [c.id, c.title]));
@@ -245,6 +251,29 @@ export function useInboxRows(): InboxRow[] {
           });
           break;
         }
+        case "task_assigned": {
+          const entry = n.refId ? cardTasks.get(n.refId) : undefined;
+          const t = entry?.task;
+          const due = t?.dueDate ? dueText(t.dueDate, t.dueTime) : "";
+          const parts = [
+            t?.done ? "Done" : "",
+            t ? quote(t.title) : "",
+            due ? `Due ${due}` : "",
+          ].filter(Boolean);
+          rows.push({
+            ...base,
+            icon: ListChecks,
+            tone: t?.done ? TONE.neutral : TONE.contact,
+            title: entry?.cardName
+              ? `${first(actor)} assigned you a task on ${entry.cardName}`
+              : `${first(actor)} assigned you a task`,
+            sub: parts.join(" · "),
+            target: entry
+              ? { kind: "card", board: entry.board, id: entry.cardId }
+              : { kind: "pipeline" },
+          });
+          break;
+        }
         case "reaction":
           rows.push({
             ...base,
@@ -279,5 +308,5 @@ export function useInboxRows(): InboxRow[] {
     }
 
     return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [list, people, convs, messages, drafts, reports, events, access, statRequests]);
+  }, [list, people, convs, messages, drafts, reports, events, access, statRequests, cardTasks]);
 }

@@ -160,6 +160,12 @@ describe("an ordinary signed-in session", () => {
       ["agent_update_card_task", { p_task_id: "x", p_patch: { title: "n" } }],
       ["agent_complete_card_task", { p_task_id: "x" }],
       ["agent_add_card_note", { p_person_id: "x", p_body: "Sneaky" }],
+      ["agent_list_pipeline_columns", {}],
+      ["agent_move_pipeline_card", { p_person_id: "x", p_to_column: "first_meeting" }],
+      ["agent_add_customer", { p_full_name: "Sneaky" }],
+      ["agent_update_customer", { p_id: "x", p_patch: { notes: "n" } }],
+      ["agent_log_check_in", { p_person_id: "x", p_note: "n" }],
+      ["agent_list_check_ins", {}],
     ] as const) {
       const { error } = await jamal.rpc(fn, args);
       expect(error?.code, fn).toBe("42501");
@@ -772,6 +778,115 @@ describe("pairing and the tools", () => {
       )
     ).json();
     expect(JSON.parse(call.result.content[0].text).person.name).toBe("Jamal Brown");
+  });
+
+  it("runs Phase 3b tools (pipeline moves short of Registered, customers, check-ins) and notifies on task assignment", async () => {
+    const { key } = await connect("write", "Phase 3b agent");
+
+    // 1. Columns and moving a prospect short of Registered
+    const colsRes = await post("/tools/list_pipeline_columns", {}, key);
+    expect(colsRes.status).toBe(200);
+    const colsBody = await colsRes.json();
+    expect(colsBody.result.columns.some((c: { id: string }) => c.id === "first_meeting")).toBe(
+      true,
+    );
+    expect(colsBody.result.columns.some((c: { band: string }) => c.band === "registered")).toBe(
+      false,
+    );
+
+    const added = await (
+      await post("/tools/add_prospect", { name: "Phase 3b Prospect" }, key)
+    ).json();
+    expect(added.ok).toBe(true);
+    const prospectId = added.result.id as string;
+    addedPeople.push(prospectId);
+
+    const moved = await (
+      await post(
+        "/tools/move_pipeline_card",
+        { person_id: prospectId, to_column: "first_meeting" },
+        key,
+      )
+    ).json();
+    expect(moved.ok).toBe(true);
+    expect(moved.result.column.id).toBe("first_meeting");
+
+    const regRefused = await post(
+      "/tools/move_pipeline_card",
+      { person_id: prospectId, to_column: "registered" },
+      key,
+    );
+    expect(regRefused.status).toBe(422);
+    const [stillProspect] = await admin.unsafe(
+      "select biz_class from public.people where id = $1",
+      [prospectId],
+    );
+    expect(stillProspect.biz_class).toBe("prospect");
+
+    // 2. Customers (add and update)
+    const cust = await (
+      await post(
+        "/tools/add_customer",
+        { full_name: "Phase 3b Customer", phone: "555-0199", notes: "Initial" },
+        key,
+      )
+    ).json();
+    expect(cust.ok).toBe(true);
+    const custId = cust.result.id as string;
+    addedPeople.push(custId);
+
+    const custUpd = await (
+      await post(
+        "/tools/update_customer",
+        { id: custId, email: "buyer@demo.test", notes: null },
+        key,
+      )
+    ).json();
+    expect(custUpd.ok).toBe(true);
+    expect(custUpd.result.email).toBe("buyer@demo.test");
+    expect(custUpd.result.notes).toBeNull();
+
+    // 3. Check-ins (log and list)
+    const ci = await (
+      await post("/tools/log_check_in", { person_id: prospectId, note: "Great call" }, key)
+    ).json();
+    expect(ci.ok).toBe(true);
+    expect(ci.result.source).toBe("manual");
+    const ciList = await (
+      await post("/tools/list_check_ins", { person_id: prospectId }, key)
+    ).json();
+    expect(ciList.ok).toBe(true);
+    expect(ciList.result.total).toBe(1);
+    expect(ciList.result.check_ins[0].note).toBe("Great call");
+
+    // 4. Task-assignment notification: Maria's agent assigns a task on Jamal's prospect to Jamal
+    const maria = await login("maria@demo.test");
+    const { data: mPair } = await maria.rpc("create_agent_pairing", { p_access: "write" });
+    const mRes = await (await post("/pair", { code: mPair.code, label: "Maria agent" })).json();
+    const mKey = mRes.connection_key as string;
+
+    const taskRes = await (
+      await post(
+        "/tools/add_card_task",
+        { person_id: prospectId, title: "Follow up tomorrow", assignee_id: "4" },
+        mKey,
+      )
+    ).json();
+    expect(taskRes.ok).toBe(true);
+    const taskId = taskRes.result.task.id as string;
+    const jamalNotes = await jamal
+      .from("notifications")
+      .select("type, actor_id, ref_id, read_at")
+      .eq("type", "task_assigned")
+      .eq("ref_id", taskId);
+    expect(jamalNotes.error).toBeNull();
+    expect(jamalNotes.data).toHaveLength(1);
+    expect(jamalNotes.data![0]).toMatchObject({
+      type: "task_assigned",
+      actor_id: "1",
+      ref_id: taskId,
+      read_at: null,
+    });
   });
 
   it("throttles an address after 8 wrong codes", async () => {

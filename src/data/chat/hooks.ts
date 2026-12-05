@@ -43,7 +43,7 @@ import { joinWorkspace } from "./mutations";
 import { useFeature } from "../team/hooks";
 
 /** Notifications that don't come from chats (they stay when Chats is switched off). */
-const NOT_FROM_CHAT = new Set<string>(["stat_request", "stat_request_answered"]);
+const NOT_FROM_CHAT = new Set<string>(["stat_request", "stat_request_answered", "task_assigned"]);
 
 // ---------------------------------------------------------------------------
 // People in chat
