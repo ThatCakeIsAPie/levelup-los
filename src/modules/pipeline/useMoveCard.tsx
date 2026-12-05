@@ -13,6 +13,7 @@ import {
 import { toastWithUndo } from "@/components/log/quickLog";
 import {
   REFERRAL_SOURCE,
+  getPerson,
   getStageNames,
   isAfterRegisteredStep,
   isRegisteredPerson,
@@ -21,7 +22,6 @@ import {
   type MoveFailure,
   type PipelineColumn,
 } from "@/data";
-import { usePeopleStore } from "@/stores/peopleStore";
 import { closeInviteDialog, openInviteDialog } from "@/modules/invites/inviteDialogStore";
 import { forgetPersonInvite } from "@/modules/invites/personInvites";
 
@@ -76,7 +76,7 @@ export function useMoveCard(columns: PipelineColumn[]) {
 
   const move = (personId: string, name: string, to: string) => {
     // Only a prospect is registered by reaching Registered: a registered person's card moving back to it needs no question.
-    const person = usePeopleStore.getState().people.find((p) => p.id === personId);
+    const person = getPerson(personId);
     if (to === "registered" && !(person && isRegisteredPerson(person)))
       setConfirm({ personId, name });
     else doMove(personId, name, to);

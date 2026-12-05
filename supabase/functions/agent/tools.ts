@@ -947,7 +947,7 @@ export function inputSchema(t: ToolDef): JsonSchema {
       if (f.min !== undefined) p.minLength = f.min;
       if (f.max !== undefined) p.maxLength = f.max;
     } else if (f.type === "date" || f.type === "timestamp") {
-      p.type = "string";
+      p.type = f.nullable ? ["string", "null"] : "string";
       p.format = f.type === "date" ? "date" : "date-time";
     } else if (f.type === "time") {
       p.type = f.nullable ? ["string", "null"] : "string";

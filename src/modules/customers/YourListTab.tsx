@@ -161,11 +161,23 @@ export function YourListTab({
       {owner && (
         <p className="flex items-start gap-2 rounded-card bg-primary-soft px-3.5 py-2.5 text-[12.5px] text-primary-ink">
           <Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {mine
-            ? upline
-              ? `${upline} (your upline) can see and add to your list.`
-              : "Your list is yours and your team's leaders'. Your downline's lists show here too."
-            : `You're looking at ${first(owner.name)}'s list. ${first(owner.name)} sees what you add.`}
+          <span>
+            {mine ? (
+              upline ? (
+                <>
+                  <Sensitive kind="name">{upline}</Sensitive> (your upline) can see and add to your
+                  list.
+                </>
+              ) : (
+                "Your list is yours and your team's leaders'. Your downline's lists show here too."
+              )
+            ) : (
+              <>
+                You're looking at <Sensitive kind="name">{first(owner.name)}</Sensitive>'s list.{" "}
+                <Sensitive kind="name">{first(owner.name)}</Sensitive> sees what you add.
+              </>
+            )}
+          </span>
         </p>
       )}
 
@@ -178,7 +190,15 @@ export function YourListTab({
       ) : list.rows.length === 0 ? (
         <EmptyState
           icon={<ListChecks />}
-          title={mine ? "Start your list" : `${first(owner.name)}'s list is empty`}
+          title={
+            mine ? (
+              "Start your list"
+            ) : (
+              <>
+                <Sensitive kind="name">{first(owner.name)}</Sensitive>'s list is empty
+              </>
+            )
+          }
           body="Write down everyone you know: friends, family, coworkers, neighbors, people from the gym or church. Don't judge who'd be interested: just the names."
           action={
             list.canEdit && (

@@ -732,7 +732,12 @@ function CustomerProfile({ person }: { person: CrmPerson }) {
                 <EmptyState
                   icon={<ShoppingBag />}
                   title="No purchases yet"
-                  body={`Log ${firstName(person.name)}'s orders to see what they buy and when to follow up.`}
+                  body={
+                    <>
+                      Log <Sensitive kind="name">{firstName(person.name)}</Sensitive>'s orders to
+                      see what they buy and when to follow up.
+                    </>
+                  }
                 />
               ) : (
                 <ul>

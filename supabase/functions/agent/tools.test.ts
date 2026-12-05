@@ -778,6 +778,10 @@ describe("validateArgs", () => {
       expect(u.sql).toBe("select public.agent_update_card_task($1::text, $2::text::jsonb) as r");
       expect(validateArgs(u, { task_id: "t1", title: null })).toMatchObject({ ok: false });
       expect(validateArgs(u, { task_id: "t1", due_time: "25:61" })).toMatchObject({ ok: false });
+      expect(inputSchema(u).properties.due_date).toMatchObject({
+        type: ["string", "null"],
+        format: "date",
+      });
     });
 
     it("complete_card_task ticks by default, and add_card_note takes a body of 1 to 2000 characters", () => {

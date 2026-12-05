@@ -23,7 +23,9 @@ import { useCrmStore, DEFAULT_SETTINGS } from "@/stores/crmStore";
 import { useOpsStore } from "@/stores/opsStore";
 import { useActivityStore } from "@/stores/activityStore";
 import { emptyChat, useChatStore } from "@/data/chat/store";
+import { clearAttachmentCache } from "@/data/chat/attachments";
 import { emptyLibrary, useLibraryStore } from "@/data/library/store";
+import { clearLibraryFileCache } from "@/data/library/files";
 import { useLibraryExtras } from "@/data/library/extras";
 import { emptyPipeline, usePipelineStore } from "@/data/pipeline/store";
 import { emptyCustomerPipeline, useCustomerPipelineStore } from "@/data/customerPipeline/store";
@@ -174,6 +176,9 @@ export function closeRemoteSession(cancelLoading = true): void {
   if (pendingTimer) clearTimeout(pendingTimer);
   pendingTimer = undefined;
   pendingScopes.clear();
+  pendingAttempt = 0;
+  clearAttachmentCache();
+  clearLibraryFileCache();
   suppressed(() => {
     usePeopleStore.setState({ people: [] });
     useEventsStore.setState({ events: [], series: [] });
@@ -255,17 +260,21 @@ function onLiveChange(ch: LiveChange): void {
 type Scope = "crm" | "chat" | "library" | "pipeline" | "directory" | "counts";
 const pendingScopes = new Set<Scope>();
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingAttempt = 0;
 
 /** Refetch some tables soon (debounced; waits for local writes to finish). */
-export function scheduleRefresh(scopes: Scope[], delayMs = 400): void {
+export function scheduleRefresh(scopes: Scope[], delayMs = 400, attempt = 0): void {
   if (!current) return;
   scopes.forEach((s) => pendingScopes.add(s));
+  pendingAttempt = Math.max(pendingAttempt, attempt);
   if (pendingTimer) return;
   pendingTimer = setTimeout(() => {
     pendingTimer = undefined;
     const list = [...pendingScopes];
+    const nextAttempt = pendingAttempt;
     pendingScopes.clear();
-    void refresh(list);
+    pendingAttempt = 0;
+    void refresh(list, nextAttempt);
   }, delayMs);
 }
 
@@ -287,7 +296,7 @@ async function refresh(scopes: Scope[], attempt = 0): Promise<void> {
     if (!current || current.personId !== person) return;
     // Something was edited meanwhile: the fetched rows may predate it. Try again.
     if (localChangeVersion() !== version || isBusy()) {
-      if (attempt < 3) scheduleRefresh(scopes, 1500);
+      if (attempt < 3) scheduleRefresh(scopes, 1500, attempt + 1);
       return;
     }
     if (crm) applyCrm(crm);

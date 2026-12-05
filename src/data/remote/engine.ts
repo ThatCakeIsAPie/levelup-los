@@ -142,6 +142,8 @@ export const TABLE_ORDER = [
   // Team settings (after the people a deputy row names).
   "deputies",
   "feature_switches",
+  "dashboard_layouts",
+  "stage_names",
 ] as const;
 const orderOf = (t: string) => {
   const i = (TABLE_ORDER as readonly string[]).indexOf(t);

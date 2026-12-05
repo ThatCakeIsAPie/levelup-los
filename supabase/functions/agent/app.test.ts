@@ -139,6 +139,53 @@ describe("POST /pair", () => {
     expect(db.failures[0]).not.toContain("203");
   });
 
+  it("uses the proxy-appended rightmost X-Forwarded-For entry rather than spoofable leftmost values", async () => {
+    const { db, handle } = setup();
+    await handle(
+      req("/pair", {
+        method: "POST",
+        body: { code: "WWWWXXXXYYYYZZZZ", label: "a" },
+        headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.55" },
+      }),
+    );
+    await handle(
+      req("/pair", {
+        method: "POST",
+        body: { code: "WWWWXXXXYYYYZZZZ", label: "a" },
+        headers: { "x-forwarded-for": "5.6.7.8, 203.0.113.55" },
+      }),
+    );
+    expect(db.failures).toHaveLength(2);
+    expect(db.failures[0]).toBe(db.failures[1]);
+  });
+
+  it("caps oversized stream draining so an unbounded upload still returns 413", async () => {
+    const { handle } = setup();
+    let chunksPulled = 0;
+    let cancelled = false;
+    const chunk = new Uint8Array(256 * 1024);
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled++;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const res = await handle(
+      new Request("https://proj.supabase.co/functions/v1/agent/pair", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(res.status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(chunksPulled).toBeLessThanOrEqual(16);
+  });
+
   it("answers 400 for a bad request without counting it as a failed attempt", async () => {
     const { db, handle } = setup();
     for (const body of [

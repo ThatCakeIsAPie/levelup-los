@@ -5435,6 +5435,7 @@ export type Database = {
       is_deputy: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_leader: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_moderator_or_leader: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_service_caller: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_team_chat: { Args: { p_conversation_id: string }; Returns: boolean };
       is_upline_of: { Args: { p_person_id: string }; Returns: boolean };
       learning_goal_items_valid: { Args: { p_items: Json }; Returns: boolean };

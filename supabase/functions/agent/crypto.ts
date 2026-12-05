@@ -71,9 +71,15 @@ export function normaliseCode(raw: string): string | null {
 
 /** The address a request came from, hashed so no address is ever stored. */
 export function clientAddress(headers: Headers): string {
-  return (
-    headers.get("cf-connecting-ip") ?? (headers.get("x-forwarded-for") ?? "").split(",")[0].trim()
-  );
+  const cf = headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf;
+  const real = headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const forwarded = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return forwarded.at(-1) ?? "";
 }
 export async function addressHash(headers: Headers, scope = "pair"): Promise<string> {
   return (await sha256Hex(`${scope}|${clientAddress(headers)}`)).slice(0, 32);

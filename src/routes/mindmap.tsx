@@ -175,9 +175,14 @@ function MindmapPage() {
                 uploaded ? "You're not in this spreadsheet" : "We couldn't find you on the map"
               }
               body={
-                uploaded
-                  ? `The map is drawn from your point of view, and ${user.name} isn't in the uploaded file.`
-                  : "Your team will show here once you're on the roster."
+                uploaded ? (
+                  <>
+                    The map is drawn from your point of view, and{" "}
+                    <Sensitive kind="name">{user.name}</Sensitive> isn't in the uploaded file.
+                  </>
+                ) : (
+                  "Your team will show here once you're on the roster."
+                )
               }
               action={
                 <div className="flex flex-wrap justify-center gap-2">

@@ -450,7 +450,7 @@ export function MindmapCanvas({ root, canAdd }: Props) {
 
       {/* Stage legend (desktop) */}
       <div
-        className="pointer-events-none absolute bottom-4 left-4 hidden items-center gap-3.5 rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-[11.5px] text-muted-foreground backdrop-blur lg:flex"
+        className="glass glass-reading pointer-events-none absolute bottom-4 left-4 hidden items-center gap-3.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-[11.5px] text-muted-foreground lg:flex"
         aria-hidden="true"
       >
         {(["ibo", "apprentice", "prospect"] as const).map((s) => (
@@ -470,7 +470,7 @@ export function MindmapCanvas({ root, canAdd }: Props) {
         data-no-pan
         role="toolbar"
         aria-label="Zoom"
-        className="absolute bottom-14 right-3 flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 shadow-sm lg:bottom-4 lg:right-4"
+        className="glass glass-reading absolute bottom-14 right-3 flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 shadow-sm lg:bottom-4 lg:right-4"
       >
         <ZoomButton label="Zoom out" onClick={() => zoomBy(1 / 1.2)} disabled={view.k <= MIN_K}>
           <Minus className="size-4" aria-hidden="true" />

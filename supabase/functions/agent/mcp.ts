@@ -132,9 +132,11 @@ export async function handleMcp(req: Request, db: AgentDb, conn: Connection): Pr
   if (Array.isArray(value)) {
     if (value.length === 0 || value.length > 20)
       return json(fail(null, -32600, "Invalid Request"), 400);
-    const replies = (await Promise.all(value.map((m) => handleOne(db, conn, m)))).filter(
-      (r) => r !== null,
-    );
+    const replies: unknown[] = [];
+    for (const m of value) {
+      const r = await handleOne(db, conn, m);
+      if (r !== null) replies.push(r);
+    }
     return replies.length ? json(replies) : empty(202);
   }
   const reply = await handleOne(db, conn, value as RpcMessage);

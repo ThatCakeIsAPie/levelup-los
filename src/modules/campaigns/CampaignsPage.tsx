@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader, SectionCard, ToneChip, TONE_CLASS } from "@/components/brand";
+import { sensitive } from "@/lib/sensitive";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -165,6 +166,7 @@ function Composer({ ownerId }: { ownerId: string }) {
           </Label>
           <Textarea
             id="campaign-message"
+            {...sensitive("message")}
             rows={5}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
