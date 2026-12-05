@@ -49,11 +49,15 @@ export function resolveDataSource(env: DataSourceEnv): {
   return { source: configured ? "supabase" : "local", warning };
 }
 
-const resolved = resolveDataSource(import.meta.env);
+declare const __BUILD_DATA_SOURCE__: DataSource | undefined;
+
+const buildSource: DataSource | undefined =
+  typeof __BUILD_DATA_SOURCE__ === "string" ? __BUILD_DATA_SOURCE__ : undefined;
+const resolved = buildSource ? { source: buildSource } : resolveDataSource(import.meta.env);
 if (resolved.warning) console.warn(`[config] ${resolved.warning}`);
 
 /** Where data and sign-in come from (fixed at build time). */
-export const DATA_SOURCE: DataSource = resolved.source;
+export const DATA_SOURCE: DataSource = buildSource ?? resolved.source;
 export const IS_SUPABASE = DATA_SOURCE === "supabase";
 /** Browser-storage demo with the demo-user picker and "Reset demo data". */
 export const IS_LOCAL_DEMO = DATA_SOURCE === "local";

@@ -53,11 +53,24 @@ jobs:
           echo "cname=$cname" >> "$GITHUB_OUTPUT"
           echo "data=$data" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify brand branch only customizes brand/design files
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          bad=$(git diff --name-only origin/main...HEAD | grep -vE '^(src/brand/|docs/design/)' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Brand branch '$GITHUB_REF_NAME' modifies files outside src/brand/ and docs/design/:"
+            echo "$bad"
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
         env:
@@ -82,7 +95,8 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy
           chmod 600 ~/.ssh/deploy
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          # Pinned official GitHub ED25519 host key (avoids ssh-keyscan TOFU).
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >> ~/.ssh/known_hosts
           cd dist
           touch .nojekyll
           if [ -n "$CNAME" ]; then echo "$CNAME" > CNAME; fi

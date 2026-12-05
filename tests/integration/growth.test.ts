@@ -33,7 +33,15 @@ import { adminClient, must } from "./admin";
 const PASSWORD = "demo-local";
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-const THIS_MONTH = localDate().slice(0, 7);
+const SEED_TZ = "America/Chicago";
+const seedDate = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: SEED_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+const THIS_MONTH = seedDate().slice(0, 7);
 
 const clients: SupabaseClient[] = [];
 const cleanup: (() => PromiseLike<unknown>)[] = [];

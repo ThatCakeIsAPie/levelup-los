@@ -1,6 +1,6 @@
 import { storageKey } from "@/lib/brand";
 import { IS_LOCAL_DEMO } from "@/lib/config";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, Suspense, lazy, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
@@ -48,10 +48,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Logo, PersonAvatar, Sensitive } from "@/components/brand";
-import { LogButton, LogSheet } from "@/components/log/LogSheet";
-import { InviteHost } from "@/modules/invites/InviteHost";
-import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
+import { LogButton } from "@/components/log/LogButton";
 import { startFeedback, useFeedbackFlow } from "@/components/feedback/feedbackFlow";
+import { useInviteDialogStore } from "@/modules/invites/inviteDialogStore";
+import { usePlayerStore } from "@/modules/library/player/store";
 import { cn } from "@/lib/utils";
 import { THEME_OPTIONS, useTheme, type ThemePreference } from "@/lib/theme";
 import {
@@ -62,6 +62,7 @@ import {
   useCurrentUser,
   useEventsAttentionCount,
   useMe,
+  useUiStore,
   useUnreadChatsCount,
   useRecordMilestoneHistory,
   useUnreadInboxCount,
@@ -84,7 +85,19 @@ import {
 } from "./nav";
 import { ResetDemoDialog } from "./ResetDemoDialog";
 import { RouteGuard } from "./RouteGuard";
-import { LibraryPlayer } from "@/modules/library/player/LibraryPlayer";
+
+const LogSheet = lazy(() =>
+  import("@/components/log/LogSheet").then((m) => ({ default: m.LogSheet })),
+);
+const InviteHost = lazy(() =>
+  import("@/modules/invites/InviteHost").then((m) => ({ default: m.InviteHost })),
+);
+const FeedbackDialog = lazy(() =>
+  import("@/components/feedback/FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })),
+);
+const LibraryPlayer = lazy(() =>
+  import("@/modules/library/player/LibraryPlayer").then((m) => ({ default: m.LibraryPlayer })),
+);
 
 const THEME_ICON: Record<ThemePreference, typeof Sun> = { light: Sun, dark: Moon, auto: Monitor };
 
@@ -129,7 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <RouteGuard>{children}</RouteGuard>
       </main>
       {/* Library player: one media element for the app, keeps playing across pages. */}
-      <LibraryPlayer />
+      <LazyLibraryPlayer />
       <TabBar onMore={() => setMoreOpen(true)} />
       <MoreSheet
         open={moreOpen}
@@ -139,12 +152,58 @@ export function AppShell({ children }: { children: ReactNode }) {
           setResetOpen(true);
         }}
       />
-      <LogSheet />
-      <InviteHost />
-      <FeedbackDialog />
+      <LazyLogSheet />
+      <LazyInviteHost />
+      <LazyFeedbackDialog />
       <ResetDemoDialog open={resetOpen} onOpenChange={setResetOpen} />
       <MilestoneHistoryRecorder />
     </div>
+  );
+}
+
+function LazyLibraryPlayer() {
+  const active = usePlayerStore((s) => s.itemId !== null);
+  if (!active) return null;
+  return (
+    <Suspense fallback={null}>
+      <LibraryPlayer />
+    </Suspense>
+  );
+}
+
+function LazyLogSheet() {
+  const open = useUiStore((s) => s.logSheet.open);
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return (
+    <Suspense fallback={null}>
+      <LogSheet />
+    </Suspense>
+  );
+}
+
+function LazyInviteHost() {
+  const open = useInviteDialogStore((s) => s.request !== null);
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return (
+    <Suspense fallback={null}>
+      <InviteHost />
+    </Suspense>
+  );
+}
+
+function LazyFeedbackDialog() {
+  const open = useFeedbackFlow().phase === "open";
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return (
+    <Suspense fallback={null}>
+      <FeedbackDialog />
+    </Suspense>
   );
 }
 
