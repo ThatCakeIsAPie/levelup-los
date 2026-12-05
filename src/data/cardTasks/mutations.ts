@@ -5,8 +5,11 @@
  * tasks and notes; a task goes to the card's owner, to the person setting it or to nobody; a time
  * needs a date; ticking stamps who and when; a note is never edited and only its author deletes it.
  */
+import { IS_SUPABASE } from "@/lib/config";
 import { usePeopleStore } from "@/stores/peopleStore";
 import { visibleIdSet } from "../access";
+import { updateChat } from "../chat/store";
+import type { Notification } from "../chat/types";
 import { getViewer } from "../session";
 import { customerPipeline } from "../customerPipeline/store";
 import { visibleEntries } from "../customerPipeline/rules";
@@ -25,6 +28,56 @@ import {
 import type { CardNote, CardRef, CardTask } from "./types";
 
 const now = () => new Date().toISOString();
+
+/**
+ * Browser demo only: write a `task_assigned` inbox notification when someone assigns an open task
+ * to another person. With real accounts the database triggers (`card_tasks_notify_after_*`) do it.
+ */
+function notifyTaskAssignedLocal(recipientId: string | null, actorId: string, taskId: string) {
+  if (IS_SUPABASE || !recipientId || recipientId === actorId) return;
+  const note: Notification = {
+    id: crypto.randomUUID(),
+    recipientId,
+    type: "task_assigned",
+    actorId,
+    conversationId: null,
+    messageId: null,
+    refId: taskId,
+    createdAt: now(),
+    readAt: null,
+  };
+  updateChat((c) => ({
+    notifications: [
+      note,
+      ...c.notifications.filter(
+        (n) => !(n.type === "task_assigned" && n.refId === taskId && n.recipientId === recipientId),
+      ),
+    ],
+  }));
+}
+
+function dropTaskNotificationLocal(taskId: string, recipientId?: string) {
+  if (IS_SUPABASE) return;
+  updateChat((c) => ({
+    notifications: c.notifications.filter(
+      (n) =>
+        !(
+          n.type === "task_assigned" &&
+          n.refId === taskId &&
+          (recipientId === undefined || n.recipientId === recipientId)
+        ),
+    ),
+  }));
+}
+
+function markTaskNotificationReadLocal(taskId: string, at: string) {
+  if (IS_SUPABASE) return;
+  updateChat((c) => ({
+    notifications: c.notifications.map((n) =>
+      n.type === "task_assigned" && n.refId === taskId && !n.readAt ? { ...n, readAt: at } : n,
+    ),
+  }));
+}
 
 /** The current user, when they may use the pipeline (not candidates). */
 function actor(): string | null {
@@ -94,7 +147,15 @@ export function addCardTask(ref: CardRef, input: TaskInput): TaskResult {
     updatedAt: at,
   };
   updateCardTasks((s) => ({ tasks: [...s.tasks, task] }));
-  return { ok: true, task, undo: () => dropTask(task.id) };
+  notifyTaskAssignedLocal(assigneeId, me, task.id);
+  return {
+    ok: true,
+    task,
+    undo: () => {
+      dropTask(task.id);
+      dropTaskNotificationLocal(task.id);
+    },
+  };
 }
 
 function dropTask(id: string): void {
@@ -148,7 +209,20 @@ export function updateCardTask(
     next.assigneeId = assigneeId;
   }
   putTask({ ...next, updatedAt: now() });
-  return { ok: true, undo: () => putTask(task) };
+  if (next.assigneeId !== task.assigneeId) {
+    if (task.assigneeId) dropTaskNotificationLocal(task.id, task.assigneeId);
+    if (!next.done) notifyTaskAssignedLocal(next.assigneeId, me, task.id);
+  }
+  return {
+    ok: true,
+    undo: () => {
+      putTask(task);
+      if (next.assigneeId !== task.assigneeId) {
+        if (next.assigneeId) dropTaskNotificationLocal(task.id, next.assigneeId);
+        if (!task.done) notifyTaskAssignedLocal(task.assigneeId, me, task.id);
+      }
+    },
+  };
 }
 
 /** Tick or untick a task (who and when are stamped; unticking clears them). Returns an undo. */
@@ -165,6 +239,7 @@ export function setTaskDone(id: string, done: boolean): (() => void) | null {
     doneBy: done ? me : null,
     updatedAt: at,
   });
+  if (done) markTaskNotificationReadLocal(task.id, at);
   return () => putTask(task);
 }
 
@@ -172,14 +247,18 @@ export function setTaskDone(id: string, done: boolean): (() => void) | null {
  * Delete a task. The undo puts the same task back: same id, same position, whatever its state was.
  */
 export function removeCardTask(id: string): (() => void) | null {
-  const found = actor() ? taskById(id) : undefined;
-  if (!found) return null;
+  const me = actor();
+  const found = me ? taskById(id) : undefined;
+  if (!me || !found) return null;
   const { task } = found;
   dropTask(id);
-  return () =>
+  dropTaskNotificationLocal(id);
+  return () => {
     updateCardTasks((s) =>
       s.tasks.some((t) => t.id === task.id) ? s : { tasks: [...s.tasks, task] },
     );
+    if (!task.done) notifyTaskAssignedLocal(task.assigneeId, me, task.id);
+  };
 }
 
 export type NoteResult =
@@ -258,5 +337,22 @@ export function followupsWithout(
 
 /** Drop a deleted person's, or a removed list name's, tasks and notes (see `followupsWithout`). */
 export function removeCardFollowups(gone: { personId?: string; entryId?: string }): void {
+  const removedIds = IS_SUPABASE
+    ? []
+    : cardTasks()
+        .tasks.filter(
+          (t) =>
+            (!!gone.personId && t.personId === gone.personId) ||
+            (!!gone.entryId && t.entryId === gone.entryId),
+        )
+        .map((t) => t.id);
   updateCardTasks((s) => followupsWithout(s, gone));
+  if (removedIds.length) {
+    const drop = new Set(removedIds);
+    updateChat((c) => ({
+      notifications: c.notifications.filter(
+        (n) => !(n.type === "task_assigned" && n.refId && drop.has(n.refId)),
+      ),
+    }));
+  }
 }

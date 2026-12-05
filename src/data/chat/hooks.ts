@@ -46,6 +46,7 @@ import { useFeature } from "../team/hooks";
 const NOT_FROM_CHAT = new Set<string>([
   "stat_request",
   "stat_request_answered",
+  "task_assigned",
   "feedback_reply",
   "feedback_outcome",
 ]);

@@ -45,7 +45,7 @@ alter table public.notifications add constraint notifications_type_check
   check (type in (
     'mention', 'reply', 'announcement_draft', 'announcement_posted', 'report',
     'event_post', 'win', 'checkin_logged', 'reaction',
-    'stat_request', 'stat_request_answered',
+    'stat_request', 'stat_request_answered', 'task_assigned',
     'feedback_reply', 'feedback_outcome'
   ));
 

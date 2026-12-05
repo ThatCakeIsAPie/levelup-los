@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { answerStatRequest, approveDraft, markNotificationsRead, useCurrentUser } from "@/data";
 import { shortAgo } from "@/modules/chat/format";
+import { requestOpenCard } from "@/modules/pipeline/openCard";
 import type { InboxRow, InboxTarget } from "./model";
 
 import { Sensitive } from "@/components/brand";
@@ -13,7 +14,10 @@ export function useOpenInboxTarget() {
   return (t: InboxTarget | null) => {
     if (!t) return;
     if (t.kind === "person") navigate({ to: "/people/$id", params: { id: t.id } });
-    else if (t.kind === "profile") navigate({ to: "/people/$id", params: { id: me } });
+    else if (t.kind === "card") {
+      requestOpenCard({ board: t.board, id: t.id });
+      navigate({ to: t.board === "customer" ? "/customers" : "/pipeline" });
+    } else if (t.kind === "profile") navigate({ to: "/people/$id", params: { id: me } });
     else if (t.kind === "pipeline") navigate({ to: "/pipeline", search: { tab: t.tab } });
     else if (t.kind === "team") navigate({ to: "/settings/team" });
     else if (t.kind === "feedback")

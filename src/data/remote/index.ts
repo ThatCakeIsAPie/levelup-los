@@ -228,8 +228,12 @@ function onLiveChange(ch: LiveChange): void {
   } else if (ch.table === "notifications" && ch.type === "INSERT") {
     // The database logged a conversation check-in (contacts) for me.
     if (ch.row.type === "checkin_logged") scheduleRefresh(["crm"]);
-    // Someone asked to see my numbers, or answered my request (share).
-    if (ch.row.type === "stat_request" || ch.row.type === "stat_request_answered")
+    // Someone asked to see my numbers, answered my request (share), or assigned me a card task.
+    if (
+      ch.row.type === "stat_request" ||
+      ch.row.type === "stat_request_answered" ||
+      ch.row.type === "task_assigned"
+    )
       scheduleRefresh(["pipeline"]);
     // An admin replied or set an outcome on my feedback, or a sender replied back.
     if (ch.row.type === "feedback_reply" || ch.row.type === "feedback_outcome") {

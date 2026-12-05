@@ -133,11 +133,14 @@ export type Database = {
         Row: {
           access: string;
           created_at: string;
+          expires_at: string | null;
           id: string;
           key_hash: string;
           label: string;
           last_used_at: string | null;
+          oauth_client_id: string | null;
           person_id: string;
+          refresh_hash: string | null;
           revoked_at: string | null;
           user_id: string;
           workspace_id: string;
@@ -146,11 +149,14 @@ export type Database = {
         Insert: {
           access: string;
           created_at?: string;
+          expires_at?: string | null;
           id?: string;
           key_hash: string;
           label: string;
           last_used_at?: string | null;
+          oauth_client_id?: string | null;
           person_id: string;
+          refresh_hash?: string | null;
           revoked_at?: string | null;
           user_id: string;
           workspace_id: string;
@@ -158,16 +164,26 @@ export type Database = {
         Update: {
           access?: string;
           created_at?: string;
+          expires_at?: string | null;
           id?: string;
           key_hash?: string;
           label?: string;
           last_used_at?: string | null;
+          oauth_client_id?: string | null;
           person_id?: string;
+          refresh_hash?: string | null;
           revoked_at?: string | null;
           user_id?: string;
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "agent_connections_oauth_client_id_fkey";
+            columns: ["oauth_client_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_oauth_clients";
+            referencedColumns: ["client_id"];
+          },
           {
             foreignKeyName: "agent_connections_person_id_fkey";
             columns: ["person_id"];
@@ -191,6 +207,119 @@ export type Database = {
           },
           {
             foreignKeyName: "agent_connections_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      agent_oauth_clients: {
+        Row: {
+          client_id: string;
+          client_name: string;
+          created_at: string;
+          ip_hash: string | null;
+          last_used_at: string | null;
+          redirect_uris: string[];
+        };
+        ComputedFields: never;
+        Insert: {
+          client_id: string;
+          client_name: string;
+          created_at?: string;
+          ip_hash?: string | null;
+          last_used_at?: string | null;
+          redirect_uris: string[];
+        };
+        Update: {
+          client_id?: string;
+          client_name?: string;
+          created_at?: string;
+          ip_hash?: string | null;
+          last_used_at?: string | null;
+          redirect_uris?: string[];
+        };
+        Relationships: [];
+      };
+      agent_oauth_codes: {
+        Row: {
+          access: string;
+          client_id: string;
+          code_challenge: string;
+          code_hash: string;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          person_id: string;
+          redirect_uri: string;
+          resource: string | null;
+          used_at: string | null;
+          user_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          access: string;
+          client_id: string;
+          code_challenge: string;
+          code_hash: string;
+          created_at?: string;
+          expires_at: string;
+          id?: string;
+          person_id: string;
+          redirect_uri: string;
+          resource?: string | null;
+          used_at?: string | null;
+          user_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          access?: string;
+          client_id?: string;
+          code_challenge?: string;
+          code_hash?: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          person_id?: string;
+          redirect_uri?: string;
+          resource?: string | null;
+          used_at?: string | null;
+          user_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_oauth_codes_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_oauth_clients";
+            referencedColumns: ["client_id"];
+          },
+          {
+            foreignKeyName: "agent_oauth_codes_person_id_fkey";
+            columns: ["person_id"];
+            isOneToOne: false;
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "agent_oauth_codes_person_id_fkey";
+            columns: ["person_id"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "agent_oauth_codes_person_id_fkey";
+            columns: ["person_id"];
+            isOneToOne: false;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "agent_oauth_codes_workspace_id_fkey";
             columns: ["workspace_id"];
             isOneToOne: false;
             referencedRelation: "workspaces";
@@ -5057,6 +5186,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_add_customer: {
+        Args: {
+          p_email?: string;
+          p_full_name: string;
+          p_location?: string;
+          p_notes?: string;
+          p_phone?: string;
+        };
+        Returns: Json;
+      };
       agent_add_prospect: { Args: { p_name: string; p_phone?: string }; Returns: Json };
       agent_complete_card_task: { Args: { p_done?: boolean; p_task_id: string }; Returns: Json };
       agent_export_events_ics: { Args: { p_from?: string; p_until?: string }; Returns: Json };
@@ -5091,11 +5230,22 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_list_check_ins: {
+        Args: {
+          p_from?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_person_id?: string;
+          p_until?: string;
+        };
+        Returns: Json;
+      };
       agent_list_customers: {
         Args: { p_limit?: number; p_mine_only?: boolean; p_offset?: number; p_search?: string };
         Returns: Json;
       };
       agent_list_learning: { Args: { p_from?: string; p_until?: string }; Returns: Json };
+      agent_list_pipeline_columns: { Args: { p_person_id?: string }; Returns: Json };
       agent_list_prospects: {
         Args: { p_limit?: number; p_offset?: number; p_search?: string };
         Returns: Json;
@@ -5108,6 +5258,10 @@ export type Database = {
         Args: { p_changed_since?: string; p_from?: string; p_until?: string };
         Returns: Json;
       };
+      agent_log_check_in: {
+        Args: { p_date?: string; p_note?: string; p_person_id: string };
+        Returns: Json;
+      };
       agent_log_learning: {
         Args: {
           p_amount?: number;
@@ -5118,8 +5272,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_move_pipeline_card: {
+        Args: { p_person_id: string; p_to_column: string };
+        Returns: Json;
+      };
       agent_set_event_answer: { Args: { p_answer: string; p_event_id: string }; Returns: Json };
       agent_update_card_task: { Args: { p_patch: Json; p_task_id: string }; Returns: Json };
+      agent_update_customer: { Args: { p_id: string; p_patch: Json }; Returns: Json };
       agent_update_my_profile: { Args: { p_patch: Json }; Returns: Json };
       agent_update_prospect: { Args: { p_id: string; p_patch: Json }; Returns: Json };
       agent_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -5183,6 +5342,17 @@ export type Database = {
       convert_card_followups: { Args: Record<PropertyKey, never>; Returns: Json };
       cost_owner: { Args: { p_cost_id: string }; Returns: string };
       cost_workspace: { Args: { p_cost_id: string }; Returns: string };
+      create_agent_oauth_code: {
+        Args: {
+          p_access?: string;
+          p_client_id: string;
+          p_code_challenge: string;
+          p_code_challenge_method?: string;
+          p_redirect_uri: string;
+          p_resource?: string;
+        };
+        Returns: Json;
+      };
       create_agent_pairing: { Args: { p_access?: string }; Returns: Json };
       create_dm:
         | { Args: { p_other_person_id: string }; Returns: string }
@@ -5227,6 +5397,7 @@ export type Database = {
         Returns: boolean;
       };
       event_workspace: { Args: { p_event_id: string }; Returns: string };
+      get_agent_oauth_client: { Args: { p_client_id: string }; Returns: Json };
       get_invite: {
         Args: { p_token: string };
         Returns: {

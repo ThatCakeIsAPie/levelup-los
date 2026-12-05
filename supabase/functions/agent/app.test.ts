@@ -44,7 +44,7 @@ describe("POST /pair", () => {
       team: WORKSPACE,
     });
     expect(j.urls.mcp).toBe(`${BASE}/mcp`);
-    expect(j.tools.map((t: { name: string }) => t.name)).toHaveLength(20);
+    expect(j.tools.map((t: { name: string }) => t.name)).toHaveLength(26);
     expect(j.setup.claude_code).toContain(`${BASE}/mcp`);
     expect(JSON.stringify(j.setup)).not.toContain(j.connection_key);
     // only the hash of the key reached the database
@@ -328,6 +328,12 @@ describe("plain HTTP surface", () => {
       "update_card_task",
       "complete_card_task",
       "add_card_note",
+      "list_pipeline_columns",
+      "move_pipeline_card",
+      "add_customer",
+      "update_customer",
+      "log_check_in",
+      "list_check_ins",
     ]);
     const writes = j.tools
       .filter((t: { changes_data: boolean }) => t.changes_data)
@@ -342,6 +348,10 @@ describe("plain HTTP surface", () => {
       "update_card_task",
       "complete_card_task",
       "add_card_note",
+      "move_pipeline_card",
+      "add_customer",
+      "update_customer",
+      "log_check_in",
     ]);
     expect(j.tools[0]).toMatchObject({ changes_data: false });
   });
@@ -736,7 +746,7 @@ describe("MCP", () => {
     expect(res.status).toBe(401);
   });
 
-  it("lists the twenty tools with schemas and read-only hints", async () => {
+  it("lists the twenty-six tools with schemas and read-only hints", async () => {
     const { db, handle } = setup();
     await db.addConnection(KEY);
     const j = await (
@@ -747,7 +757,7 @@ describe("MCP", () => {
       inputSchema: { type: string };
       annotations: { readOnlyHint: boolean };
     }[];
-    expect(tools).toHaveLength(20);
+    expect(tools).toHaveLength(26);
     expect(tools.every((t) => t.inputSchema.type === "object")).toBe(true);
     expect(tools.find((t) => t.name === "whoami")?.annotations.readOnlyHint).toBe(true);
     expect(tools.find((t) => t.name === "add_prospect")?.annotations.readOnlyHint).toBe(false);
@@ -755,6 +765,10 @@ describe("MCP", () => {
       expect(tools.find((t) => t.name === name)?.annotations.readOnlyHint, name).toBe(false);
     for (const name of ["add_card_task", "update_card_task", "complete_card_task", "add_card_note"])
       expect(tools.find((t) => t.name === name)?.annotations.readOnlyHint, name).toBe(false);
+    for (const name of ["move_pipeline_card", "add_customer", "update_customer", "log_check_in"])
+      expect(tools.find((t) => t.name === name)?.annotations.readOnlyHint, name).toBe(false);
+    for (const name of ["list_pipeline_columns", "list_check_ins"])
+      expect(tools.find((t) => t.name === name)?.annotations.readOnlyHint, name).toBe(true);
     for (const name of ["list_cards", "get_card", "list_card_tasks"])
       expect(tools.find((t) => t.name === name)?.annotations.readOnlyHint, name).toBe(true);
     for (const name of ["list_team", "list_customers", "get_person", "list_learning"])
