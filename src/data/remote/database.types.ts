@@ -5090,6 +5090,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_add_customer: {
+        Args: {
+          p_email?: string;
+          p_full_name: string;
+          p_location?: string;
+          p_notes?: string;
+          p_phone?: string;
+        };
+        Returns: Json;
+      };
       agent_add_prospect: { Args: { p_name: string; p_phone?: string }; Returns: Json };
       agent_complete_card_task: { Args: { p_done?: boolean; p_task_id: string }; Returns: Json };
       agent_export_events_ics: { Args: { p_from?: string; p_until?: string }; Returns: Json };
@@ -5124,11 +5134,22 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_list_check_ins: {
+        Args: {
+          p_from?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_person_id?: string;
+          p_until?: string;
+        };
+        Returns: Json;
+      };
       agent_list_customers: {
         Args: { p_limit?: number; p_mine_only?: boolean; p_offset?: number; p_search?: string };
         Returns: Json;
       };
       agent_list_learning: { Args: { p_from?: string; p_until?: string }; Returns: Json };
+      agent_list_pipeline_columns: { Args: { p_person_id?: string }; Returns: Json };
       agent_list_prospects: {
         Args: { p_limit?: number; p_offset?: number; p_search?: string };
         Returns: Json;
@@ -5141,6 +5162,10 @@ export type Database = {
         Args: { p_changed_since?: string; p_from?: string; p_until?: string };
         Returns: Json;
       };
+      agent_log_check_in: {
+        Args: { p_date?: string; p_note?: string; p_person_id: string };
+        Returns: Json;
+      };
       agent_log_learning: {
         Args: {
           p_amount?: number;
@@ -5151,8 +5176,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_move_pipeline_card: {
+        Args: { p_person_id: string; p_to_column: string };
+        Returns: Json;
+      };
       agent_set_event_answer: { Args: { p_answer: string; p_event_id: string }; Returns: Json };
       agent_update_card_task: { Args: { p_patch: Json; p_task_id: string }; Returns: Json };
+      agent_update_customer: { Args: { p_id: string; p_patch: Json }; Returns: Json };
       agent_update_my_profile: { Args: { p_patch: Json }; Returns: Json };
       agent_update_prospect: { Args: { p_id: string; p_patch: Json }; Returns: Json };
       agent_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
