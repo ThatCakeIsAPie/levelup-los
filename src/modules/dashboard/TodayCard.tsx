@@ -617,7 +617,8 @@ function TodayRow({
           )}
           <Button asChild size="icon" variant="outline" className="size-8">
             <Link
-              to={t.board === "customer" ? "/customers" : "/pipeline"}
+              to="/pipeline"
+              search={{ board: t.board }}
               aria-label={`Open card: ${p.name}`}
               onClick={() => requestOpenCard({ board: t.board, id: t.cardId })}
             >
@@ -788,7 +789,7 @@ function TodayRow({
           : item.kind === "task"
             ? taskLink(item)
             : boardRow
-              ? { to: "/customers" }
+              ? { to: "/pipeline" }
               : { to: "/people/$id", params: { id: p.id } }
       }
       meta={
@@ -811,12 +812,12 @@ function TodayRow({
   );
 }
 
-/** Where a task row goes: the person's profile (recruiting), the customer board (a list name). */
+/** Where a task row goes: the person's profile (recruiting), or /pipeline (customer board). */
 function taskLink(
   item: TaskItem,
-): { to: "/people/$id"; params: { id: string } } | { to: "/customers" } {
+): { to: "/people/$id"; params: { id: string } } | { to: "/pipeline" } {
   return item.task.board === "customer"
-    ? { to: "/customers" }
+    ? { to: "/pipeline" }
     : { to: "/people/$id", params: { id: item.person.id } };
 }
 

@@ -5,25 +5,31 @@
  */
 import { addMonths, differenceInCalendarDays, endOfMonth, format, startOfMonth } from "date-fns";
 import { localDate, parseDate } from "@/lib/dates";
-import type { CrmPerson } from "@/stores/peopleStore";
+import { isArchived, isContact, type CrmPerson } from "@/stores/peopleStore";
 import { downlineIds, type Viewer } from "../access";
 import { defaultStageNames, type StageNames } from "../stageNames/names";
 import {
+  DEFAULT_CUSTOMER_MEETING_GOAL,
   DEFAULT_MG1_GOAL,
   DO_NOT_CONTACT,
   DEFAULT_TARGETS,
+  MAX_REVISIT_NOTE,
   MILESTONES,
   MIN_SAMPLE,
+  NOT_INTERESTED,
+  NOT_NOW,
   PERSON_TYPE_LABEL,
   POST_REGISTRATION_BAND,
   RECRUITING_BOARD,
   REFERRAL_SOURCE,
   REFERRAL_SOURCE_TAG,
+  REVISIT,
   STALE_DAYS,
   TRANSITIONS,
   type BoardDef,
   type ConversionTargets,
   type MilestoneCode,
+  type MoveRevisitOptions,
   type PipelineCard,
   type PipelineColumn,
   type PipelineMove,
@@ -31,6 +37,7 @@ import {
   type PipelineStep,
   type RateTone,
   type RecruitingBand,
+  type RevisitOutcomeColumn,
   type StatRequest,
   type StatShare,
   type StepBand,
@@ -204,6 +211,74 @@ export const recruitingBand = (column: string, steps: PipelineStep[]): Recruitin
 export const isMilestoneBand = (b: RecruitingBand): b is MilestoneCode => bandIndex(b) >= 0;
 
 // ---------------------------------------------------------------------------
+// Revisit rules (both boards)
+// ---------------------------------------------------------------------------
+
+/** Outcome columns that preserve `revisitAt` / `revisitNote` (Do not contact always clears both). */
+export function isRevisitOutcomeColumn(col: string): col is RevisitOutcomeColumn {
+  return col === NOT_NOW || col === REFERRAL_SOURCE || col === NOT_INTERESTED;
+}
+
+/** True when a card parked in a revisit-capable outcome column is due on or before `today`. */
+export function isDueForRevisit(
+  card: { column: string; revisitAt?: string | null; droppedAt?: string | null },
+  today: string,
+): boolean {
+  return (
+    !card.droppedAt &&
+    isRevisitOutcomeColumn(card.column) &&
+    Boolean(card.revisitAt) &&
+    card.revisitAt! <= today
+  );
+}
+
+/** Strict calendar-date check for `"YYYY-MM-DD"` strings (no UTC shift). */
+export function isValidRevisitDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+/** Validation error message for revisit options, or null when valid. */
+export function revisitError(opts?: MoveRevisitOptions): string | null {
+  if (!opts) return null;
+  if (opts.revisitAt != null && opts.revisitAt !== "" && !isValidRevisitDate(opts.revisitAt)) {
+    return "Choose a valid revisit date.";
+  }
+  if (opts.revisitNote != null && opts.revisitNote.trim().length > MAX_REVISIT_NOTE) {
+    return `Keep the revisit note to ${MAX_REVISIT_NOTE} characters.`;
+  }
+  return null;
+}
+
+/**
+ * Resolve stored `{ revisitAt, revisitNote }` for a target column.
+ * Mirrors Postgres `move_pipeline_card` / `move_customer_card`:
+ *  - `not_now`, `referral_source`, `not_interested` preserve date + trimmed note
+ *  - `do_not_contact` and every active/start/milestone/step column ALWAYS clear both to `null`
+ */
+export function resolveRevisit(
+  to: string,
+  opts?: MoveRevisitOptions,
+): { revisitAt: string | null; revisitNote: string | null } {
+  if (!isRevisitOutcomeColumn(to)) return { revisitAt: null, revisitNote: null };
+  const revisitAt = opts?.revisitAt ? opts.revisitAt.trim() || null : null;
+  const revisitNote = opts?.revisitNote ? opts.revisitNote.trim() || null : null;
+  return { revisitAt, revisitNote };
+}
+
+/** True when the resolved revisit date or note differs from what is currently stored on the card. */
+export function revisitChanged(
+  card: { revisitAt?: string | null; revisitNote?: string | null },
+  next: { revisitAt: string | null; revisitNote: string | null },
+): boolean {
+  return (
+    (card.revisitAt ?? null) !== next.revisitAt || (card.revisitNote ?? null) !== next.revisitNote
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Moves
 // ---------------------------------------------------------------------------
 
@@ -212,14 +287,27 @@ export type MoveCheck<C = PipelineColumn> =
 
 /** Can this card move to `to` on a board with these columns? (Both boards.) */
 export function validateMove<C extends PipelineColumn<string> = PipelineColumn>(
-  card: Pick<PipelineCard, "column" | "droppedAt"> | undefined,
+  card: Pick<PipelineCard, "column" | "droppedAt" | "revisitAt" | "revisitNote"> | undefined,
   to: string,
   columns: C[],
+  opts?: MoveRevisitOptions,
+  stored = true,
 ): MoveCheck<C> {
   if (!card || card.droppedAt) return { ok: false, reason: "not-on-board" };
+  // Virtual "Ready to revisit" column is auto-surfaced, never a stored move target.
+  if (to === REVISIT) return { ok: false, reason: "unknown-column" };
   const col = columns.find((c) => c.id === to);
   if (!col) return { ok: false, reason: "unknown-column" };
-  if (card.column === to) return { ok: false, reason: "same-column" };
+  if (stored && card.column === to) {
+    if (
+      isRevisitOutcomeColumn(to) &&
+      opts !== undefined &&
+      revisitChanged(card, resolveRevisit(to, opts))
+    ) {
+      return { ok: true, to: col };
+    }
+    return { ok: false, reason: "same-column" };
+  }
   return { ok: true, to: col };
 }
 
@@ -237,11 +325,13 @@ export type RecruitingMoveCheck<C = PipelineColumn> =
 
 /** `validateMove` for a PROSPECT's card on the recruiting board: not into a step after Registered. */
 export function validateProspectMove<C extends PipelineColumn<string> = PipelineColumn>(
-  card: Pick<PipelineCard, "column" | "droppedAt"> | undefined,
+  card: Pick<PipelineCard, "column" | "droppedAt" | "revisitAt" | "revisitNote"> | undefined,
   to: string,
   columns: C[],
+  opts?: MoveRevisitOptions,
+  stored = true,
 ): RecruitingMoveCheck<C> {
-  const check = validateMove(card, to, columns);
+  const check = validateMove(card, to, columns, opts, stored);
   if (check.ok && check.to.kind === "step" && check.to.band === POST_REGISTRATION_BAND)
     return { ok: false, reason: "registered-only" };
   return check;
@@ -277,6 +367,7 @@ export function validateRegisteredMove<C extends PipelineColumn<string> = Pipeli
   columns: C[],
 ): RecruitingMoveCheck<C> {
   if (card?.droppedAt) return { ok: false, reason: "not-on-board" };
+  if (to === REVISIT) return { ok: false, reason: "after-registered-only" };
   const col = columns.find((c) => c.id === to);
   if (!col) return { ok: false, reason: "unknown-column" };
   if (col.band !== POST_REGISTRATION_BAND) return { ok: false, reason: "after-registered-only" };
@@ -285,8 +376,16 @@ export function validateRegisteredMove<C extends PipelineColumn<string> = Pipeli
 }
 
 /** The people patch that registering applies: an apprentice from today. */
-export function registrationPatch(today: string): Partial<CrmPerson> {
-  return { bizClass: "apprentice", pipelineStage: "apprentice", businessStartDate: today };
+export function registrationPatch(today: string, sponsorId?: string | null): Partial<CrmPerson> {
+  return {
+    bizClass: "apprentice",
+    ownerId: null,
+    ...(sponsorId !== undefined ? { sponsorId } : {}),
+    archivedAt: null,
+    archivedBy: null,
+    pipelineStage: "apprentice",
+    businessStartDate: today,
+  };
 }
 
 /** The column after `columnId` on this board (null at the end). */
@@ -729,7 +828,8 @@ export function personKind(
     onReferralBoard ||
     hasReferralSourceTag(person.tags) ||
     (!!card && !card.droppedAt && card.column === REFERRAL_SOURCE);
-  if (person.bizClass !== "prospect") return { type: null, referralSource };
+  if (person.bizClass !== "prospect" && person.bizClass !== "contact")
+    return { type: null, referralSource };
   if (card?.droppedAt) return { type: "filtered", referralSource };
   const band: RecruitingBand = card ? recruitingBand(card.column, [...steps]) : "start";
   return { type: TYPE_OF_BAND[band], referralSource };
@@ -862,7 +962,7 @@ export function implicitRegisteredCard(p: CrmPerson): PipelineCard {
   };
 }
 
-/** The card for each prospect still on the board (dropped cards left out). */
+/** The card for each active contact on the recruiting board (dropped & archived left out). */
 export function boardCards(
   prospects: CrmPerson[],
   cards: PipelineCard[],
@@ -870,8 +970,10 @@ export function boardCards(
   const byId = new Map(cards.map((c) => [c.personId, c]));
   const out: { person: CrmPerson; card: PipelineCard }[] = [];
   for (const person of prospects) {
-    if (!isPipelineProspect(person)) continue;
-    const card = byId.get(person.id) ?? implicitCard(person);
+    if (!isContact(person) || isArchived(person)) continue;
+    const stored = byId.get(person.id);
+    if (!stored && person.bizClass !== "prospect") continue;
+    const card = stored ?? implicitCard(person);
     if (card.droppedAt) continue;
     out.push({ person, card });
   }
@@ -966,8 +1068,15 @@ export function reorderOwnSteps<S extends PipelineStep<string>>(
 
 export interface EffectiveSettings {
   mg1Goal: number;
-  /** Who set the goal (null = the app default). */
+  /** Who set the recruiting team goal (null = the app default). */
   goalFrom: string | null;
+  customerMeetingGoal: number;
+  /** Who set the customer team goal (null = the app default). */
+  customerGoalFrom: string | null;
+  /** Own-only personal monthly recruiting meetings goal (never inherited; null when unset). */
+  personalMg1Goal: number | null;
+  /** Own-only personal monthly customer meetings goal (never inherited; null when unset). */
+  personalCustomerMeetingGoal: number | null;
   targets: ConversionTargets;
   targetsFrom: string | null;
   /** The four prospect check-in intervals, taken whole from one person. */
@@ -980,6 +1089,8 @@ export function effectiveSettings(chain: string[], settings: TeamSetting[]): Eff
   const byId = new Map(settings.map((s) => [s.personId, s]));
   let mg1Goal = DEFAULT_MG1_GOAL;
   let goalFrom: string | null = null;
+  let customerMeetingGoal = DEFAULT_CUSTOMER_MEETING_GOAL;
+  let customerGoalFrom: string | null = null;
   let targets = DEFAULT_TARGETS;
   let targetsFrom: string | null = null;
   let checkIns = DEFAULT_CHECK_IN_MONTHS;
@@ -991,6 +1102,10 @@ export function effectiveSettings(chain: string[], settings: TeamSetting[]): Eff
       mg1Goal = s.mg1Goal;
       goalFrom = s.personId;
     }
+    if (customerGoalFrom === null && s.customerMeetingGoal != null) {
+      customerMeetingGoal = s.customerMeetingGoal;
+      customerGoalFrom = s.personId;
+    }
     if (targetsFrom === null && s.targets !== null) {
       targets = s.targets;
       targetsFrom = s.personId;
@@ -1000,7 +1115,19 @@ export function effectiveSettings(chain: string[], settings: TeamSetting[]): Eff
       checkInsFrom = s.personId;
     }
   }
-  return { mg1Goal, goalFrom, targets, targetsFrom, checkIns, checkInsFrom };
+  const own = chain.length ? byId.get(chain[chain.length - 1]) : undefined;
+  return {
+    mg1Goal,
+    goalFrom,
+    customerMeetingGoal,
+    customerGoalFrom,
+    personalMg1Goal: own?.personalMg1Goal ?? null,
+    personalCustomerMeetingGoal: own?.personalCustomerMeetingGoal ?? null,
+    targets,
+    targetsFrom,
+    checkIns,
+    checkInsFrom,
+  };
 }
 
 export const MAX_GOAL = 9999;

@@ -34,6 +34,7 @@ import { emptyTeam, useTeamStore } from "@/data/team/store";
 import { useHomeLayoutStore } from "@/data/homeLayoutStore";
 import { useStageNamesStore } from "@/data/stageNames/store";
 import { emptyTeamLook, useTeamLookStore } from "@/data/teamLook/store";
+import { emptyUplinePrivacy, useUplinePrivacyStore } from "@/data/uplinePrivacy/store";
 import { setWorkspaceTimezone } from "@/data/workspaceTimezone";
 import { useInheritedStageNames } from "@/data/stageNames/inherited";
 import { ALL_BINDINGS } from "./bindings";
@@ -67,7 +68,13 @@ import {
 import { subscribeChanges, type LiveChange } from "./realtime";
 
 export { whenIdle, serverSide, isBusy } from "./engine";
-export { useRemoteStore, directoryById, type DirectoryEntry, type RsvpCounts } from "./extras";
+export {
+  useRemoteStore,
+  directoryById,
+  type DirectoryEntry,
+  type MonthlySalesTotal,
+  type RsvpCounts,
+} from "./extras";
 export { saveFailed, SAVE_FAILED } from "./feedback";
 
 /** Refetch CRM data this often while the app is open. */
@@ -212,11 +219,18 @@ export function closeRemoteSession(cancelLoading = true): void {
     useHomeLayoutStore.setState({ layouts: {} });
     useStageNamesStore.setState({ entries: [] });
     useTeamLookStore.setState(emptyTeamLook());
+    useUplinePrivacyStore.setState(emptyUplinePrivacy());
     setWorkspaceTimezone(null);
   });
   useInheritedStageNames.setState({ rows: [] });
   useLibraryExtras.setState({ teasers: [], names: {} });
-  useRemoteStore.setState({ directory: [], rsvpCounts: null, chain: [], phase: "idle" });
+  useRemoteStore.setState({
+    directory: [],
+    rsvpCounts: null,
+    chain: [],
+    salesTotals: [],
+    phase: "idle",
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -365,6 +379,41 @@ export async function fetchPipelineCounts(
       first_meeting: r.first_meeting,
       first_plan: r.first_plan,
       registered: r.registered,
+    };
+  }
+  return out;
+}
+
+/**
+ * Customer milestones reached per owner (totals only) for people whose numbers
+ * you may see via stat shares or privacy-abstracted summaries. Null when signed out.
+ */
+export async function fetchCustomerCounts(
+  ownerIds: string[],
+  from: string,
+  to: string,
+): Promise<Record<
+  string,
+  Record<"contact" | "first_meeting" | "first_sale" | "on_ditto", number>
+> | null> {
+  const ctx = syncContext();
+  if (!ctx || !ownerIds.length) return ctx ? {} : null;
+  const { data, error } = await ctx.client.rpc("customer_person_counts", {
+    p_owner_ids: ownerIds,
+    p_from: from,
+    p_to: to,
+  });
+  if (error) throw new Error(`customer_person_counts: ${error.message}`);
+  const out: Record<
+    string,
+    Record<"contact" | "first_meeting" | "first_sale" | "on_ditto", number>
+  > = {};
+  for (const r of data ?? []) {
+    out[r.owner_id] = {
+      contact: r.contact,
+      first_meeting: r.first_meeting,
+      first_sale: r.first_sale,
+      on_ditto: r.on_ditto,
     };
   }
   return out;

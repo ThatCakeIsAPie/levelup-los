@@ -138,7 +138,8 @@ function Composer({ ownerId }: { ownerId: string }) {
             </div>
           </div>
           <Link
-            to="/customers"
+            to="/people"
+            search={{ seg: "contacts" }}
             className="shrink-0 rounded-sm text-[12.5px] font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             View list
@@ -146,7 +147,8 @@ function Composer({ ownerId }: { ownerId: string }) {
         </div>
         {n === 0 && (
           <p className="-mt-2 text-xs text-warn-ink">
-            You don't have customers yet. Add one on the Customers page to send a campaign.
+            You don't have customers yet. Move someone to a customer stage on the pipeline or in
+            People to send a campaign.
           </p>
         )}
 

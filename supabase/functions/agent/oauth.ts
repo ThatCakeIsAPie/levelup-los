@@ -130,7 +130,8 @@ function defaultClientName(redirectUris: string[]): string {
   return "AI agent";
 }
 
-const scopeFor = (access: Access): string => (access === "write" ? "crm:write" : "crm:read");
+const scopeFor = (access: Access): string =>
+  access === "delete" ? "crm:delete" : access === "write" ? "crm:write" : "crm:read";
 
 /** RFC 9728 Protected Resource Metadata for `<baseUrl>/mcp`. */
 export function protectedResourceMetadata(baseUrl: string): Record<string, unknown> {
@@ -138,7 +139,7 @@ export function protectedResourceMetadata(baseUrl: string): Record<string, unkno
     resource: `${baseUrl}/mcp`,
     authorization_servers: [baseUrl],
     bearer_methods_supported: ["header"],
-    scopes_supported: ["crm:write", "crm:read"],
+    scopes_supported: ["crm:delete", "crm:write", "crm:read"],
   };
 }
 
@@ -162,7 +163,7 @@ export function authorizationServerMetadata(
     grant_types_supported: ["authorization_code", "refresh_token"],
     token_endpoint_auth_methods_supported: ["none"],
     code_challenge_methods_supported: ["S256"],
-    scopes_supported: ["crm:write", "crm:read"],
+    scopes_supported: ["crm:delete", "crm:write", "crm:read"],
     authorization_response_iss_parameter_supported: true,
     client_id_metadata_document_supported: false,
   };

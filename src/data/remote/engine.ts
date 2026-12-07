@@ -129,14 +129,12 @@ export const TABLE_ORDER = [
   // Requests before shares: approving makes the share in the database.
   "stat_requests",
   "stat_shares",
-  // Your list and the customer pipeline: entries (after the people they link
-  // to), steps, then moves before cards (move_customer_card() makes the card).
-  "list_entries",
+  // Customer pipeline: steps, then moves before cards (move_customer_card() makes the card).
   "customer_steps",
   "customer_step_hides",
   "customer_moves",
   "customer_cards",
-  // Tasks and notes on both boards' cards (after the people and list names they belong to).
+  // Tasks and notes on both boards' cards (after the people they belong to).
   "card_tasks",
   "card_notes",
   // Team settings (after the people a deputy row names).
@@ -144,6 +142,7 @@ export const TABLE_ORDER = [
   "feature_switches",
   "dashboard_layouts",
   "stage_names",
+  "upline_privacy",
 ] as const;
 const orderOf = (t: string) => {
   const i = (TABLE_ORDER as readonly string[]).indexOf(t);

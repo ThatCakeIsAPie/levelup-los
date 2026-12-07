@@ -48,7 +48,7 @@ const addStep = (label = "Activated") => {
 beforeEach(() => {
   usePeopleStore.setState({ people: seedPeople() });
   usePipelineStore.setState(emptyPipeline());
-  useCustomerPipelineStore.setState({ entries: [], cards: [], moves: [], steps: [], hides: [] });
+  useCustomerPipelineStore.setState({ cards: [], moves: [], steps: [], hides: [] });
   useCardTasksStore.setState({ tasks: [], notes: [] });
   as("2");
 });

@@ -61,7 +61,7 @@ async function handleOne(db: AgentDb, conn: Connection, m: RpcMessage): Promise<
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: serverName(conn), version: "1.0.0" },
         instructions:
-          "Manage the connected person's own and team data. Call whoami first. Nothing can be deleted through this connection.",
+          "Manage the connected person's own and visible team data within this connection's access level, optional time-boxed downline grant, and team privacy rules. Call whoami first.",
       });
     }
     case "ping":
@@ -72,7 +72,11 @@ async function handleOne(db: AgentDb, conn: Connection, m: RpcMessage): Promise<
           name: t.name,
           description: t.description,
           inputSchema: inputSchema(t),
-          annotations: { readOnlyHint: !t.write, destructiveHint: false, openWorldHint: false },
+          annotations: {
+            readOnlyHint: t.access === "read",
+            destructiveHint: Boolean(t.destructive),
+            openWorldHint: false,
+          },
         })),
       });
     case "tools/call": {

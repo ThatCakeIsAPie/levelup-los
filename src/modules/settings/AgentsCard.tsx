@@ -140,6 +140,9 @@ function AgentsCardBody() {
             <AgentConnectionRow
               key={c.id}
               connection={c}
+              onUpdated={(updated) =>
+                setConnections((rows) => rows.map((r) => (r.id === updated.id ? updated : r)))
+              }
               onDisconnect={(button) => {
                 opener.current = button;
                 setDisconnecting(c);

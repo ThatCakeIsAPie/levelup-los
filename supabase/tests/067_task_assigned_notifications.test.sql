@@ -62,16 +62,16 @@ insert into public.people (id, workspace_id, name, biz_class, sponsor_id, busine
   ('tnl', 'tnw', 'Lena Leader', 'ibo', null, current_date - 900),
   ('tna', 'tnw', 'Alex Apprentice', 'apprentice', 'tnl', current_date - 100),
   ('tnp', 'tnw', 'Pat Prospect', 'prospect', 'tna', null);
-insert into public.list_entries (id, workspace_id, owner_id, name) values
-  ('tne', 'tnw', 'tna', 'Casey List');
+insert into public.people (id, workspace_id, name, biz_class, owner_id, sponsor_id) values
+  ('tne', 'tnw', 'Casey List', 'contact', 'tna', 'tna');
 insert into auth.users (instance_id, id, aud, role, email)
 select '00000000-0000-0000-0000-000000000000', pg_temp.login(n), 'authenticated', 'authenticated', 'tn-' || n || '@test'
   from generate_series(1, 2) n;
 insert into public.members (workspace_id, person_id, user_id, role) values
   ('tnw', 'tnl', pg_temp.login(1), 'leader'),
   ('tnw', 'tna', pg_temp.login(2), 'member');
-insert into public.agent_connections (id, user_id, person_id, workspace_id, label, key_hash, access, revoked_at) values
-  (pg_temp.conn(1), pg_temp.login(1), 'tnl', 'tnw', 'Lena write', pg_temp.hash('tn-k1'), 'write', null);
+insert into public.agent_connections (id, user_id, person_id, workspace_id, label, key_hash, access, revoked_at, downline_write_until) values
+  (pg_temp.conn(1), pg_temp.login(1), 'tnl', 'tnw', 'Lena write', pg_temp.hash('tn-k1'), 'write', null, now() + interval '4 hours');
 
 -- Seed / migration write (no signed-in actor): notifies nobody
 insert into public.card_tasks (id, workspace_id, person_id, title, assignee_id)

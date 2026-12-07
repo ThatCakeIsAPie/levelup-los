@@ -133,6 +133,7 @@ export type Database = {
         Row: {
           access: string;
           created_at: string;
+          downline_write_until: string | null;
           expires_at: string | null;
           id: string;
           key_hash: string;
@@ -149,6 +150,7 @@ export type Database = {
         Insert: {
           access: string;
           created_at?: string;
+          downline_write_until?: string | null;
           expires_at?: string | null;
           id?: string;
           key_hash: string;
@@ -164,6 +166,7 @@ export type Database = {
         Update: {
           access?: string;
           created_at?: string;
+          downline_write_until?: string | null;
           expires_at?: string | null;
           id?: string;
           key_hash?: string;
@@ -858,7 +861,21 @@ export type Database = {
             foreignKeyName: "card_notes_entry_id_fkey";
             columns: ["entry_id"];
             isOneToOne: false;
-            referencedRelation: "list_entries";
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "card_notes_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "card_notes_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: false;
+            referencedRelation: "people";
             referencedColumns: ["id"];
           },
           {
@@ -1012,7 +1029,21 @@ export type Database = {
             foreignKeyName: "card_tasks_entry_id_fkey";
             columns: ["entry_id"];
             isOneToOne: false;
-            referencedRelation: "list_entries";
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "card_tasks_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "card_tasks_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: false;
+            referencedRelation: "people";
             referencedColumns: ["id"];
           },
           {
@@ -1376,6 +1407,8 @@ export type Database = {
           next_step_date: string | null;
           next_step_time: string | null;
           note: string | null;
+          revisit_at: string | null;
+          revisit_note: string | null;
           updated_at: string;
           workspace_id: string;
         };
@@ -1388,6 +1421,8 @@ export type Database = {
           next_step_date?: string | null;
           next_step_time?: string | null;
           note?: string | null;
+          revisit_at?: string | null;
+          revisit_note?: string | null;
           updated_at?: string;
           workspace_id?: string;
         };
@@ -1399,6 +1434,8 @@ export type Database = {
           next_step_date?: string | null;
           next_step_time?: string | null;
           note?: string | null;
+          revisit_at?: string | null;
+          revisit_note?: string | null;
           updated_at?: string;
           workspace_id?: string;
         };
@@ -1407,7 +1444,21 @@ export type Database = {
             foreignKeyName: "customer_cards_entry_id_fkey";
             columns: ["entry_id"];
             isOneToOne: true;
-            referencedRelation: "list_entries";
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "customer_cards_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: true;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "customer_cards_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: true;
+            referencedRelation: "people";
             referencedColumns: ["id"];
           },
           {
@@ -2985,184 +3036,6 @@ export type Database = {
           },
         ];
       };
-      list_entries: {
-        Row: {
-          added_by: string | null;
-          created_at: string;
-          customer_id: string | null;
-          email: string | null;
-          how_known: string | null;
-          id: string;
-          name: string;
-          notes: string | null;
-          owner_id: string;
-          phone: string | null;
-          prospect_id: string | null;
-          rating: string | null;
-          referred_by: string | null;
-          referred_by_entry: string | null;
-          updated_at: string;
-          workspace_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          added_by?: string | null;
-          created_at?: string;
-          customer_id?: string | null;
-          email?: string | null;
-          how_known?: string | null;
-          id?: string;
-          name: string;
-          notes?: string | null;
-          owner_id?: string;
-          phone?: string | null;
-          prospect_id?: string | null;
-          rating?: string | null;
-          referred_by?: string | null;
-          referred_by_entry?: string | null;
-          updated_at?: string;
-          workspace_id?: string;
-        };
-        Update: {
-          added_by?: string | null;
-          created_at?: string;
-          customer_id?: string | null;
-          email?: string | null;
-          how_known?: string | null;
-          id?: string;
-          name?: string;
-          notes?: string | null;
-          owner_id?: string;
-          phone?: string | null;
-          prospect_id?: string | null;
-          rating?: string | null;
-          referred_by?: string | null;
-          referred_by_entry?: string | null;
-          updated_at?: string;
-          workspace_id?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "list_entries_added_by_fkey";
-            columns: ["added_by"];
-            isOneToOne: false;
-            referencedRelation: "chat_directory";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_added_by_fkey";
-            columns: ["added_by"];
-            isOneToOne: false;
-            referencedRelation: "library_people";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_added_by_fkey";
-            columns: ["added_by"];
-            isOneToOne: false;
-            referencedRelation: "people";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "list_entries_customer_id_fkey";
-            columns: ["customer_id"];
-            isOneToOne: false;
-            referencedRelation: "chat_directory";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_customer_id_fkey";
-            columns: ["customer_id"];
-            isOneToOne: false;
-            referencedRelation: "library_people";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_customer_id_fkey";
-            columns: ["customer_id"];
-            isOneToOne: false;
-            referencedRelation: "people";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "list_entries_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "chat_directory";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "library_people";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_owner_id_fkey";
-            columns: ["owner_id"];
-            isOneToOne: false;
-            referencedRelation: "people";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "list_entries_prospect_id_fkey";
-            columns: ["prospect_id"];
-            isOneToOne: false;
-            referencedRelation: "chat_directory";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_prospect_id_fkey";
-            columns: ["prospect_id"];
-            isOneToOne: false;
-            referencedRelation: "library_people";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_prospect_id_fkey";
-            columns: ["prospect_id"];
-            isOneToOne: false;
-            referencedRelation: "people";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "list_entries_referred_by_entry_fkey";
-            columns: ["referred_by_entry"];
-            isOneToOne: false;
-            referencedRelation: "list_entries";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "list_entries_referred_by_fkey";
-            columns: ["referred_by"];
-            isOneToOne: false;
-            referencedRelation: "chat_directory";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_referred_by_fkey";
-            columns: ["referred_by"];
-            isOneToOne: false;
-            referencedRelation: "library_people";
-            referencedColumns: ["person_id"];
-          },
-          {
-            foreignKeyName: "list_entries_referred_by_fkey";
-            columns: ["referred_by"];
-            isOneToOne: false;
-            referencedRelation: "people";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "list_entries_workspace_id_fkey";
-            columns: ["workspace_id"];
-            isOneToOne: false;
-            referencedRelation: "workspaces";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
       logistics: {
         Row: {
           carpool: string;
@@ -3818,15 +3691,20 @@ export type Database = {
       };
       people: {
         Row: {
+          added_by: string | null;
+          archived_at: string | null;
+          archived_by: string | null;
           biz_class: string;
           business_start_date: string | null;
           created_at: string;
           ditto_since: string | null;
           email: string | null;
+          how_known: string | null;
           ibo_number: string | null;
           id: string;
           joined_date: string | null;
           last_updated_at: string;
+          list_tier: string | null;
           location: string | null;
           los_uid: string | null;
           ltd_number: string | null;
@@ -3836,8 +3714,8 @@ export type Database = {
           owner_id: string | null;
           phone: string | null;
           pipeline_stage: string | null;
+          rating: string | null;
           referred_by: string | null;
-          referred_by_entry: string | null;
           sponsor_id: string | null;
           stage_history: NonNullable<Json>;
           tags: string[];
@@ -3845,15 +3723,20 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          added_by?: string | null;
+          archived_at?: string | null;
+          archived_by?: string | null;
           biz_class: string;
           business_start_date?: string | null;
           created_at?: string;
           ditto_since?: string | null;
           email?: string | null;
+          how_known?: string | null;
           ibo_number?: string | null;
           id?: string;
           joined_date?: string | null;
           last_updated_at?: string;
+          list_tier?: string | null;
           location?: string | null;
           los_uid?: string | null;
           ltd_number?: string | null;
@@ -3863,23 +3746,28 @@ export type Database = {
           owner_id?: string | null;
           phone?: string | null;
           pipeline_stage?: string | null;
+          rating?: string | null;
           referred_by?: string | null;
-          referred_by_entry?: string | null;
           sponsor_id?: string | null;
           stage_history?: NonNullable<Json>;
           tags?: string[];
           workspace_id?: string;
         };
         Update: {
+          added_by?: string | null;
+          archived_at?: string | null;
+          archived_by?: string | null;
           biz_class?: string;
           business_start_date?: string | null;
           created_at?: string;
           ditto_since?: string | null;
           email?: string | null;
+          how_known?: string | null;
           ibo_number?: string | null;
           id?: string;
           joined_date?: string | null;
           last_updated_at?: string;
+          list_tier?: string | null;
           location?: string | null;
           los_uid?: string | null;
           ltd_number?: string | null;
@@ -3889,14 +3777,56 @@ export type Database = {
           owner_id?: string | null;
           phone?: string | null;
           pipeline_stage?: string | null;
+          rating?: string | null;
           referred_by?: string | null;
-          referred_by_entry?: string | null;
           sponsor_id?: string | null;
           stage_history?: NonNullable<Json>;
           tags?: string[];
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "people_added_by_fkey";
+            columns: ["added_by"];
+            isOneToOne: false;
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "people_added_by_fkey";
+            columns: ["added_by"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "people_added_by_fkey";
+            columns: ["added_by"];
+            isOneToOne: false;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "people_archived_by_fkey";
+            columns: ["archived_by"];
+            isOneToOne: false;
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "people_archived_by_fkey";
+            columns: ["archived_by"];
+            isOneToOne: false;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "people_archived_by_fkey";
+            columns: ["archived_by"];
+            isOneToOne: false;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "people_owner_id_fkey";
             columns: ["owner_id"];
@@ -3916,13 +3846,6 @@ export type Database = {
             columns: ["owner_id"];
             isOneToOne: false;
             referencedRelation: "people";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "people_referred_by_entry_fkey";
-            columns: ["referred_by_entry"];
-            isOneToOne: false;
-            referencedRelation: "list_entries";
             referencedColumns: ["id"];
           },
           {
@@ -3988,6 +3911,8 @@ export type Database = {
           note: string | null;
           person_id: string;
           rating: string | null;
+          revisit_at: string | null;
+          revisit_note: string | null;
           source: string | null;
           updated_at: string;
           workspace_id: string;
@@ -4004,6 +3929,8 @@ export type Database = {
           note?: string | null;
           person_id: string;
           rating?: string | null;
+          revisit_at?: string | null;
+          revisit_note?: string | null;
           source?: string | null;
           updated_at?: string;
           workspace_id?: string;
@@ -4019,6 +3946,8 @@ export type Database = {
           note?: string | null;
           person_id?: string;
           rating?: string | null;
+          revisit_at?: string | null;
+          revisit_note?: string | null;
           source?: string | null;
           updated_at?: string;
           workspace_id?: string;
@@ -4364,8 +4293,11 @@ export type Database = {
           checkin_hot_months: number | null;
           checkin_not_interested_months: number | null;
           checkin_warm_months: number | null;
+          customer_meeting_goal: number | null;
           mg1_goal: number | null;
           person_id: string;
+          personal_customer_meeting_goal: number | null;
+          personal_mg1_goal: number | null;
           target_contact_to_meeting: number | null;
           target_meeting_to_plan: number | null;
           target_plan_to_registered: number | null;
@@ -4378,8 +4310,11 @@ export type Database = {
           checkin_hot_months?: number | null;
           checkin_not_interested_months?: number | null;
           checkin_warm_months?: number | null;
+          customer_meeting_goal?: number | null;
           mg1_goal?: number | null;
           person_id?: string;
+          personal_customer_meeting_goal?: number | null;
+          personal_mg1_goal?: number | null;
           target_contact_to_meeting?: number | null;
           target_meeting_to_plan?: number | null;
           target_plan_to_registered?: number | null;
@@ -4391,8 +4326,11 @@ export type Database = {
           checkin_hot_months?: number | null;
           checkin_not_interested_months?: number | null;
           checkin_warm_months?: number | null;
+          customer_meeting_goal?: number | null;
           mg1_goal?: number | null;
           person_id?: string;
+          personal_customer_meeting_goal?: number | null;
+          personal_mg1_goal?: number | null;
           target_contact_to_meeting?: number | null;
           target_meeting_to_plan?: number | null;
           target_plan_to_registered?: number | null;
@@ -5100,6 +5038,63 @@ export type Database = {
           },
         ];
       };
+      upline_privacy: {
+        Row: {
+          contacts_access: string;
+          person_id: string;
+          recruiting_access: string;
+          sales_access: string;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          contacts_access?: string;
+          person_id: string;
+          recruiting_access?: string;
+          sales_access?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Update: {
+          contacts_access?: string;
+          person_id?: string;
+          recruiting_access?: string;
+          sales_access?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "upline_privacy_person_id_fkey";
+            columns: ["person_id"];
+            isOneToOne: true;
+            referencedRelation: "chat_directory";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "upline_privacy_person_id_fkey";
+            columns: ["person_id"];
+            isOneToOne: true;
+            referencedRelation: "library_people";
+            referencedColumns: ["person_id"];
+          },
+          {
+            foreignKeyName: "upline_privacy_person_id_fkey";
+            columns: ["person_id"];
+            isOneToOne: true;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "upline_privacy_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       workspaces: {
         Row: {
           background_mode: string;
@@ -5190,17 +5185,56 @@ export type Database = {
         Args: {
           p_email?: string;
           p_full_name: string;
+          p_how_known?: string;
+          p_list_tier?: string;
           p_location?: string;
           p_notes?: string;
           p_phone?: string;
+          p_rating?: string;
         };
         Returns: Json;
       };
-      agent_add_prospect: { Args: { p_name: string; p_phone?: string }; Returns: Json };
+      agent_add_prospect: {
+        Args: {
+          p_how_known?: string;
+          p_list_tier?: string;
+          p_name: string;
+          p_phone?: string;
+          p_rating?: string;
+        };
+        Returns: Json;
+      };
+      agent_archive_contact: { Args: { p_id: string }; Returns: Json };
       agent_complete_card_task: { Args: { p_done?: boolean; p_task_id: string }; Returns: Json };
+      agent_create_event: {
+        Args: {
+          p_category_id?: string;
+          p_date: string;
+          p_end_date?: string;
+          p_end_time?: string;
+          p_format?: string;
+          p_location?: string;
+          p_name: string;
+          p_notes?: string;
+          p_start_time?: string;
+          p_ticket_url?: string;
+        };
+        Returns: Json;
+      };
+      agent_delete_card_note: { Args: { p_note_id: string }; Returns: Json };
+      agent_delete_card_task: { Args: { p_task_id: string }; Returns: Json };
+      agent_delete_check_in: { Args: { p_check_in_id: string }; Returns: Json };
+      agent_delete_contact: { Args: { p_id: string }; Returns: Json };
+      agent_delete_event: { Args: { p_event_id: string }; Returns: Json };
+      agent_delete_learning: { Args: { p_entry_id: string }; Returns: Json };
+      agent_delete_sale: { Args: { p_sale_id: string }; Returns: Json };
       agent_export_events_ics: { Args: { p_from?: string; p_until?: string }; Returns: Json };
       agent_get_card: { Args: { p_board?: string; p_person_id: string }; Returns: Json };
       agent_get_person: { Args: { p_id: string }; Returns: Json };
+      agent_list_archived_contacts: {
+        Args: { p_limit?: number; p_offset?: number; p_search?: string };
+        Returns: Json;
+      };
       agent_list_card_tasks: {
         Args: {
           p_assigned?: string;
@@ -5240,6 +5274,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_list_customer_columns: { Args: { p_person_id?: string }; Returns: Json };
       agent_list_customers: {
         Args: { p_limit?: number; p_mine_only?: boolean; p_offset?: number; p_search?: string };
         Returns: Json;
@@ -5248,6 +5283,16 @@ export type Database = {
       agent_list_pipeline_columns: { Args: { p_person_id?: string }; Returns: Json };
       agent_list_prospects: {
         Args: { p_limit?: number; p_offset?: number; p_search?: string };
+        Returns: Json;
+      };
+      agent_list_sales: {
+        Args: {
+          p_customer_id?: string;
+          p_from?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_until?: string;
+        };
         Returns: Json;
       };
       agent_list_team: {
@@ -5272,15 +5317,44 @@ export type Database = {
         };
         Returns: Json;
       };
-      agent_move_pipeline_card: {
-        Args: { p_person_id: string; p_to_column: string };
+      agent_log_sale: {
+        Args: {
+          p_amount?: number;
+          p_customer_id: string;
+          p_date?: string;
+          p_product: string;
+          p_pv?: number;
+        };
         Returns: Json;
       };
+      agent_move_customer_card: {
+        Args: {
+          p_person_id: string;
+          p_revisit_at?: string;
+          p_revisit_note?: string;
+          p_to_column: string;
+        };
+        Returns: Json;
+      };
+      agent_move_pipeline_card: {
+        Args: {
+          p_person_id: string;
+          p_revisit_at?: string;
+          p_revisit_note?: string;
+          p_to_column: string;
+        };
+        Returns: Json;
+      };
+      agent_restore_contact: { Args: { p_id: string }; Returns: Json };
       agent_set_event_answer: { Args: { p_answer: string; p_event_id: string }; Returns: Json };
+      agent_undo_customer_move: { Args: { p_move_id: string }; Returns: Json };
+      agent_undo_pipeline_move: { Args: { p_move_id: string }; Returns: Json };
       agent_update_card_task: { Args: { p_patch: Json; p_task_id: string }; Returns: Json };
       agent_update_customer: { Args: { p_id: string; p_patch: Json }; Returns: Json };
+      agent_update_event: { Args: { p_event_id: string; p_patch: Json }; Returns: Json };
       agent_update_my_profile: { Args: { p_patch: Json }; Returns: Json };
       agent_update_prospect: { Args: { p_id: string; p_patch: Json }; Returns: Json };
+      agent_update_sale: { Args: { p_patch: Json; p_sale_id: string }; Returns: Json };
       agent_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
       answer_event_post: { Args: { p_message_id: string }; Returns: string };
       answer_stat_request: {
@@ -5304,6 +5378,10 @@ export type Database = {
       approve_announcement:
         | { Args: { p_draft_id: string }; Returns: string }
         | { Args: { p_draft_id: string; p_message_id: string }; Returns: string };
+      board_card_access: {
+        Args: { p_board: string; p_card_id: string; p_require_edit?: boolean };
+        Returns: boolean;
+      };
       board_column_ord: {
         Args: { p_board: string; p_column: string; p_owner: string };
         Returns: number;
@@ -5318,24 +5396,48 @@ export type Database = {
           ord: number;
         }[];
       };
+      board_move_visible: { Args: { p_id: string; p_kind: string }; Returns: boolean };
       booking_kept: {
         Args: { p_board: string; p_booked: string; p_owner: string; p_to: string };
         Returns: boolean;
       };
       can_access_feedback: { Args: { p_feedback_id: string }; Returns: boolean };
+      can_assign_contact_owner: {
+        Args: { p_new_biz_class: string; p_new_owner_id: string; p_person_id: string };
+        Returns: boolean;
+      };
+      can_delete_contact: { Args: { p_owner_id: string; p_person_id: string }; Returns: boolean };
+      can_delete_team_member: { Args: { p_person_id: string }; Returns: boolean };
       can_dm: { Args: { a: string; b: string }; Returns: boolean };
+      can_edit_contact: {
+        Args: { p_biz_class?: string; p_owner_id: string; p_person_id: string };
+        Returns: boolean;
+      };
       can_edit_conversation: { Args: { p_conversation_id: string }; Returns: boolean };
+      can_edit_person_contact: { Args: { p_person_id: string }; Returns: boolean };
       can_invite_person: { Args: { p_person_id: string }; Returns: boolean };
       can_moderate_conversation: { Args: { p_conversation_id: string }; Returns: boolean };
       can_organize_costs: { Args: Record<PropertyKey, never>; Returns: boolean };
       can_own_list: { Args: { p_person_id: string }; Returns: boolean };
       can_pin_conversation: { Args: { p_conversation_id: string }; Returns: boolean };
+      can_see_inserted_person: {
+        Args: {
+          p_biz_class: string;
+          p_id: string;
+          p_owner_id: string;
+          p_sponsor_id: string;
+          p_workspace_id: string;
+        };
+        Returns: boolean;
+      };
       can_see_person: { Args: { p_person_id: string }; Returns: boolean };
+      can_undo_pipeline_move: { Args: { p_move_id: string }; Returns: boolean };
       card_entry_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       card_owner: { Args: { p_entry_id: string; p_person_id: string }; Returns: string };
       card_task_registered: { Args: { p_person_id: string }; Returns: boolean };
       card_upline_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       chat_eligible: { Args: { p_person_id: string }; Returns: boolean };
+      contact_team_owner: { Args: { p_person_id: string }; Returns: string };
       conversation_kind: { Args: { p_conversation_id: string }; Returns: string };
       conversation_role: { Args: { p_conversation_id: string }; Returns: string };
       conversation_workspace: { Args: { p_conversation_id: string }; Returns: string };
@@ -5360,13 +5462,34 @@ export type Database = {
       current_member_role: { Args: Record<PropertyKey, never>; Returns: string };
       current_person_id: { Args: Record<PropertyKey, never>; Returns: string };
       current_workspace_id: { Args: Record<PropertyKey, never>; Returns: string };
+      customer_band_index: { Args: { p_band: string }; Returns: number };
       customer_move_is_latest: { Args: { p_move_id: string }; Returns: boolean };
+      customer_person_counts: {
+        Args: { p_from: string; p_owner_ids: string[]; p_to: string };
+        Returns: {
+          contact: number;
+          first_meeting: number;
+          first_sale: number;
+          on_ditto: number;
+          owner_id: string;
+        }[];
+      };
       dashboard_layout_valid: { Args: { p_layout: Json }; Returns: boolean };
       delete_event_following: { Args: { p_event_id: string }; Returns: Json };
       deputy_leader_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       dm_open: { Args: { p_conversation_id: string }; Returns: boolean };
       dm_other_person: { Args: { p_conversation_id: string }; Returns: string };
       downline_ids: { Args: { p_root: string }; Returns: string[] };
+      downline_monthly_sales_totals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          month: string;
+          person_id: string;
+          sale_count: number;
+          total_amount: number;
+          total_pv: number;
+        }[];
+      };
       effective_biz_class: {
         Args: { p_biz_class: string; p_business_start_date: string };
         Returns: string;
@@ -5497,6 +5620,8 @@ export type Database = {
           p_next_column?: string;
           p_next_step_date?: string;
           p_next_step_time?: string;
+          p_revisit_at?: string;
+          p_revisit_note?: string;
           p_to: string;
         };
         Returns: Json;
@@ -5506,6 +5631,7 @@ export type Database = {
         Returns: Json;
       };
       move_event_series_following: { Args: { p_days: number; p_event_id: string }; Returns: Json };
+      move_owners_all_editable: { Args: { p_person_id: string }; Returns: boolean };
       move_pipeline_card: {
         Args: {
           p_hot?: boolean;
@@ -5515,6 +5641,8 @@ export type Database = {
           p_next_step_time?: string;
           p_person_id: string;
           p_rating?: string;
+          p_revisit_at?: string;
+          p_revisit_note?: string;
           p_source?: string;
           p_to: string;
         };
@@ -5564,6 +5692,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      person_on_recruiting: { Args: { p_person_id: string }; Returns: boolean };
       person_workspace: { Args: { p_person_id: string }; Returns: string };
       pipeline_milestone_index: { Args: { p_milestone: string }; Returns: number };
       pipeline_move_is_latest: { Args: { p_move_id: string }; Returns: boolean };
@@ -5601,6 +5730,15 @@ export type Database = {
         Returns: Json;
       };
       revoke_agent_connection: { Args: { p_id: string }; Returns: Json };
+      sales_can_write_customer: { Args: { p_customer_id: string }; Returns: boolean };
+      sales_customer_access: {
+        Args: { p_customer_id: string; p_require_edit?: boolean };
+        Returns: boolean;
+      };
+      sales_pre_reg_access: {
+        Args: { p_customer_id: string; p_require_edit?: boolean };
+        Returns: boolean;
+      };
       series_fill: {
         Args: { p_series_id: string; p_today: string };
         Returns: {
@@ -5653,6 +5791,11 @@ export type Database = {
         Args: { p_anchor: string; p_date: string; p_freq: string };
         Returns: number;
       };
+      set_agent_connection_access: { Args: { p_access: string; p_id: string }; Returns: Json };
+      set_agent_connection_downline_grant: {
+        Args: { p_id: string; p_minutes?: number };
+        Returns: Json;
+      };
       set_workspace_appearance: {
         Args: {
           p_background?: string;
@@ -5698,7 +5841,12 @@ export type Database = {
         Args: { p_event_id: string; p_patch: Json; p_repeat: Json };
         Returns: Json;
       };
+      upline_contacts_access: { Args: { p_owner_id: string }; Returns: string };
+      upline_recruiting_access: { Args: { p_owner_id: string }; Returns: string };
+      upline_sales_access: { Args: { p_owner_id: string }; Returns: string };
+      visible_board_move_ids: { Args: { p_kind: string }; Returns: string[] };
       visible_person_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      visible_team_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       workspace_today: { Args: { p_workspace_id: string }; Returns: string };
     };
     Enums: {

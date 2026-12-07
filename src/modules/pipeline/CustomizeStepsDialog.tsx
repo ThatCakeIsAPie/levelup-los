@@ -101,9 +101,7 @@ export function CustomizeStepsDialog({
             {kind === "customer" ? "Customize customer steps" : "Customize steps"}
           </DialogTitle>
           <DialogDescription>
-            Click a stage name to rename it. Stages keep their order and meaning, so every
-            team&rsquo;s numbers add up. Steps between them are yours: your team sees them too. Hide
-            your upline&rsquo;s steps your team doesn&rsquo;t use.
+            People below you see your stage names unless they set their own.
           </DialogDescription>
         </DialogHeader>
         {kind === "customer" ? <CustomerBands /> : <RecruitingBands />}
@@ -126,21 +124,16 @@ function Bands({ bands, kind }: { bands: EditorBand[]; kind: BoardKind }) {
   // The customer board has one stage after its last band; the recruiting board's last stage is Registered, which has its own band.
   const last = editor.rows[bands.length];
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <p className="text-[12px] text-muted-foreground">
-        People below you see your stage names unless they set their own.
-      </p>
-      <ol className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {bands.map((b, i) => (
-          <BandEditor key={b.band} band={b} index={i} kind={kind} editor={editor} />
-        ))}
-        {last && (
-          <li className="grid gap-1.5">
-            <StageRow kind={kind} index={bands.length + 1} row={last} editor={editor} />
-          </li>
-        )}
-      </ol>
-    </div>
+    <ol className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {bands.map((b, i) => (
+        <BandEditor key={b.band} band={b} index={i} kind={kind} editor={editor} />
+      ))}
+      {last && (
+        <li className="grid gap-1.5">
+          <StageRow kind={kind} index={bands.length + 1} row={last} editor={editor} />
+        </li>
+      )}
+    </ol>
   );
 }
 

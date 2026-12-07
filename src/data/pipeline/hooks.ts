@@ -9,15 +9,20 @@ import { IS_SUPABASE } from "@/lib/config";
 import {
   usePeopleStore,
   effectiveBizClass,
+  isArchived,
+  isContact,
+  isTeamMember,
   type BizClass,
   type CrmPerson,
+  type ListTier,
 } from "@/stores/peopleStore";
 import { localDate } from "@/lib/dates";
 import { subDays } from "date-fns";
-import { downlineIds } from "../access";
+import { contactOwnerId, downlineIds, visibleTeamIds } from "../access";
 import { useLastContactMap } from "../crm";
 import { useVisibleIds } from "../people";
 import { useViewer } from "../session";
+import { canEditRecruitingFor, canSeeRecruitingFor, useUplinePrivacyMap } from "../uplinePrivacy";
 import { useChatPeople, useWorkspaceMembers } from "../chat/hooks";
 import { useRemoteStore } from "../remote/extras";
 import { fetchPipelineCounts } from "../remote";
@@ -37,6 +42,7 @@ import {
   effectiveSettings,
   gapTip,
   goalPace,
+  isDueForRevisit,
   isMilestoneBand,
   isStale,
   monthActivity,
@@ -61,9 +67,10 @@ import {
   POST_REGISTRATION_BAND,
   RECRUITING_BOARD,
   REFERRAL_SOURCE,
+  REVISIT,
   STEP_BANDS,
+  type BoardKind,
   type ConversionTargets,
-  type MilestoneCode,
   type PipelineCard,
   type PipelineColumn,
   type PipelineMove,
@@ -72,7 +79,6 @@ import {
   type StatRequest,
   type StatShare,
   type RecruitingStepBand,
-  type StepBand,
 } from "./types";
 import { columnsFor, isRegisteredPerson } from "./rules";
 import { revisitHint, type CheckInMonths } from "./checkIns";
@@ -156,8 +162,8 @@ export function usePipelineScopes(): ScopeOption[] {
         (p) =>
           p.id !== me &&
           ids.has(p.id) &&
-          (p.bizClass === "apprentice" || p.bizClass === "ibo") &&
-          people.some((c) => c.sponsorId === p.id && c.bizClass !== "customer"),
+          isTeamMember(p) &&
+          people.some((c) => c.sponsorId === p.id && isTeamMember(c)),
       )
       .map((p) => ({ p, owners: within(p.id) }))
       .filter((l) => l.owners.size > 1)
@@ -169,10 +175,45 @@ export function usePipelineScopes(): ScopeOption[] {
   }, [people, ids, viewer]);
 }
 
-/** The chosen scope, falling back to the whole team when it isn't available. */
+/**
+ * The chosen scope, resolving `person:<id>` / `person:<id>:mine` dynamically for
+ * any visible Tier-1 team member (returning `undefined` for crosslines so we
+ * never leak), and falling back to whole team for standard scopes.
+ */
 export function useScope(scope: PipelineScope): ScopeOption | undefined {
   const scopes = usePipelineScopes();
-  return scopes.find((s) => s.value === scope) ?? scopes[0];
+  const people = usePeopleStore((s) => s.people);
+  const ids = useVisibleIds();
+  const viewer = useViewer();
+  return useMemo(() => {
+    if (!viewer || viewer.role === "candidate") return undefined;
+    if (scope.startsWith("person:")) {
+      const raw = scope.slice("person:".length);
+      const personal = raw.endsWith(":mine");
+      const targetId = personal ? raw.slice(0, -":mine".length) : raw;
+      const visibleTeam = visibleTeamIds(people, viewer);
+      if (!targetId || !visibleTeam.has(targetId)) return undefined;
+      const target = people.find((p) => p.id === targetId && isTeamMember(p));
+      if (!target) return undefined;
+      if (personal) {
+        return {
+          value: scope,
+          label: target.name,
+          leaderId: targetId,
+          owners: new Set([targetId]),
+        };
+      }
+      const owners = new Set<string>();
+      for (const id of downlineIds(people, targetId)) if (ids.has(id)) owners.add(id);
+      return {
+        value: scope,
+        label: `${target.name}'s team`,
+        leaderId: targetId,
+        owners,
+      };
+    }
+    return scopes.find((s) => s.value === scope) ?? scopes[0];
+  }, [scopes, scope, people, ids, viewer]);
 }
 
 /** The board's columns for a person (their chain's steps, minus hidden ones). */
@@ -262,6 +303,16 @@ export interface BoardCard {
   personStage?: BizClass;
   /** Registered cards: in the finishing column (the last step), where nothing goes stale. */
   finishing?: boolean;
+  /** Unified Contact connection closeness tier (A / B / C). */
+  listTier?: ListTier | null;
+  /** Revisit date ("YYYY-MM-DD") when parked in a revisit-capable outcome column. */
+  revisitAt?: string | null;
+  /** Revisit context note (<= 500 chars). */
+  revisitNote?: string | null;
+  /** True when surfaced in the virtual "Ready to revisit" column (`revisitAt <= today`). */
+  dueRevisit?: boolean;
+  /** Whether the viewer may move/edit this card (respects upline privacy). */
+  canEdit?: boolean;
 }
 
 export interface BoardColumn<B extends string = RecruitingBand> {
@@ -306,11 +357,17 @@ export interface PipelineBoard<B extends string = RecruitingBand> {
   afterRegistered?: boolean;
 }
 
-/** The board for a scope: current cards, plus the month's registrations. */
-export function usePipelineBoard(scope: PipelineScope, month: string): PipelineBoard | null {
+/** The recruiting board for a scope: current cards, plus the month's registrations. */
+export function useRecruitingBoard(
+  scope: PipelineScope,
+  month: string,
+  enabled = true,
+): PipelineBoard | null {
   const opt = useScope(scope);
   const people = usePeopleStore((s) => s.people);
   const ids = useVisibleIds();
+  const viewer = useViewer();
+  const privacy = useUplinePrivacyMap();
   const data = usePipelineStore();
   const lastContact = useLastContactMap();
   const columns = usePipelineColumns(opt?.leaderId);
@@ -318,59 +375,94 @@ export function usePipelineBoard(scope: PipelineScope, month: string): PipelineB
   const today = localDate();
   const timeZone = useWorkspaceTimezone();
   return useMemo(() => {
-    if (!opt) return null;
+    if (!enabled || !opt || !viewer) return null;
     const byId = new Map(people.map((p) => [p.id, p]));
     const colIds = new Set(columns.map((c) => c.id));
     const stepById = new Map(data.steps.map((s) => [s.id, s]));
-    const owner = (p: CrmPerson) => (p.sponsorId ? byId.get(p.sponsorId) : undefined);
-    const prospects = people.filter(
-      (p) => ids.has(p.id) && p.sponsorId && opt.owners.has(p.sponsorId),
+    const todayDay = timeZone ? zonedDay(new Date().toISOString(), timeZone) : today;
+    const allowedOwners = new Set(
+      [...opt.owners].filter(
+        (id) =>
+          id === viewer.personId || (privacy.get(id)?.recruitingAccess ?? "edit") !== "private",
+      ),
+    );
+    const ownerOf = (p: CrmPerson): string | null =>
+      isContact(p) ? contactOwnerId(p) : (p.sponsorId ?? null);
+    const contacts = people.filter((p) => {
+      if (!ids.has(p.id) || !isContact(p) || isArchived(p)) return false;
+      const o = contactOwnerId(p);
+      return !!o && allowedOwners.has(o) && canSeeRecruitingFor(viewer, p, privacy, people);
+    });
+    const registeredTeam = people.filter(
+      (p) => ids.has(p.id) && isRegisteredPerson(p) && !!p.sponsorId && opt.owners.has(p.sponsorId),
     );
     const byColumn = new Map<string, BoardCard[]>(columns.map((c) => [c.id, []]));
-    for (const { person, card } of boardCards(prospects, data.cards)) {
+    for (const { person, card } of boardCards(contacts, data.cards)) {
       const step = stepById.get(card.column);
       const band = recruitingBand(card.column, data.steps);
-      const col = resolveColumn(card.column, band, colIds);
-      const o = owner(person);
+      const dueRevisit = isDueForRevisit(card, todayDay);
+      const col = dueRevisit ? REVISIT : resolveColumn(card.column, band, colIds);
+      const oId = ownerOf(person)!;
+      const o = byId.get(oId);
       byColumn.get(col)?.push({
         personId: person.id,
         name: person.name,
-        ownerId: person.sponsorId!,
+        ownerId: oId,
         ownerName: o ? firstName(o.name) : "",
         ownerStage: o ? effectiveBizClass(o) : undefined,
         column: col,
         cardColumn: card.column,
         band,
         elsewhere:
-          col !== card.column && step
+          !dueRevisit && col !== card.column && step
             ? { label: step.label, ownerName: firstName(byId.get(step.ownerId)?.name ?? "") }
             : null,
         days: daysInColumn(card.enteredAt, today),
-        stale: isMilestoneBand(band) && isStale(card.enteredAt, lastContact.get(person.id), today),
-        rating: card.rating,
-        dim: band === "out" && card.column !== REFERRAL_SOURCE,
-        source: card.source,
+        stale:
+          !dueRevisit &&
+          isMilestoneBand(band) &&
+          isStale(card.enteredAt, lastContact.get(person.id), today),
+        rating: person.rating ?? card.rating ?? null,
+        dim: !dueRevisit && band === "out" && card.column !== REFERRAL_SOURCE,
+        source: card.source ?? person.howKnown ?? null,
+        listTier: person.listTier ?? null,
+        revisitAt: card.revisitAt ?? null,
+        revisitNote: card.revisitNote ?? null,
+        dueRevisit,
+        canEdit: canEditRecruitingFor(viewer, person, privacy, people),
         enteredAt: card.enteredAt,
         referredBy: refs.referrerOf({ kind: "person", id: person.id })?.name ?? null,
         referrals: refs.count({ kind: "person", id: person.id }),
       });
     }
-    for (const list of byColumn.values()) {
-      list.sort(
-        (a, b) =>
-          ratingRank(a.rating) - ratingRank(b.rating) ||
-          a.days - b.days ||
-          a.name.localeCompare(b.name),
-      );
+    for (const [colId, list] of byColumn.entries()) {
+      if (colId === REVISIT) {
+        list.sort(
+          (a, b) =>
+            (a.revisitAt ?? "").localeCompare(b.revisitAt ?? "") ||
+            ratingRank(a.rating) - ratingRank(b.rating) ||
+            a.name.localeCompare(b.name),
+        );
+      } else {
+        list.sort(
+          (a, b) =>
+            ratingRank(a.rating) - ratingRank(b.rating) ||
+            a.days - b.days ||
+            a.name.localeCompare(b.name),
+        );
+      }
     }
     const reaches = reachesFor(data.moves);
     const { from, to } = monthBounds(month);
-    const reached = countReaches(reaches, opt.owners, from, to);
+    const reached = countReaches(reaches, allowedOwners, from, to);
 
     // Registered in the month: people still in the CRM get a card.
     const regReaches = reaches.filter(
       (r) =>
-        r.milestone === "registered" && r.day >= from && r.day <= to && opt.owners.has(r.ownerId),
+        r.milestone === "registered" &&
+        r.day >= from &&
+        r.day <= to &&
+        allowedOwners.has(r.ownerId),
     );
     const regCards: RegisteredCard[] = [];
     for (const r of regReaches) {
@@ -392,16 +484,16 @@ export function usePipelineBoard(scope: PipelineScope, month: string): PipelineB
     const after = afterRegistered({
       columns,
       steps: data.steps,
-      people: prospects.filter(isRegisteredPerson),
+      people: registeredTeam,
       cards: data.cards,
       moves: data.moves,
-      today: zonedDay(new Date().toISOString(), timeZone),
+      today: todayDay,
       timeZone,
     });
     const afterViews = new Map(registeredColumnViews(after).map((v) => [v.column.id, v]));
     const registeredCard = (c: AfterRegisteredCard, finishing: boolean): BoardCard => {
       const person = byId.get(c.personId)!;
-      const o = owner(person);
+      const o = person.sponsorId ? byId.get(person.sponsorId) : undefined;
       const own = c.cardColumn ? stepById.get(c.cardColumn) : undefined;
       return {
         personId: person.id,
@@ -423,6 +515,7 @@ export function usePipelineBoard(scope: PipelineScope, month: string): PipelineB
         registered: true,
         personStage: effectiveBizClass(person),
         finishing,
+        canEdit: person.id !== viewer.personId,
       };
     };
 
@@ -463,7 +556,21 @@ export function usePipelineBoard(scope: PipelineScope, month: string): PipelineB
       inProgress,
       afterRegistered: after.enabled,
     };
-  }, [opt, people, ids, data, lastContact, columns, month, today, refs, timeZone]);
+  }, [
+    enabled,
+    opt,
+    viewer,
+    privacy,
+    people,
+    ids,
+    data,
+    lastContact,
+    columns,
+    month,
+    today,
+    refs,
+    timeZone,
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -475,9 +582,13 @@ export interface PipelineActivity {
   previous: MilestoneCounts;
   partial: boolean;
   series: { key: string; count: number }[];
-  /** null for "My prospects" (the goal is a team goal). */
+  /** Active goal for this scope: personal goal for "mine" / `person:<id>:mine`, else team goal. */
   goal: number | null;
-  /** Who set the goal ("You", "Maria Reyes"), null for the default. */
+  /** Team monthly goal for `opt.leaderId` (inherited or own). */
+  teamGoal: number;
+  /** Personal monthly goal for `opt.leaderId` (own-only; null when unset). */
+  personalGoal: number | null;
+  /** Who set the active goal ("You", "Maria Reyes"), null for the default. */
   goalFrom: string | null;
   /** Current month only. */
   pace: GoalPace | null;
@@ -487,27 +598,44 @@ export function usePipelineActivity(scope: PipelineScope, month: string): Pipeli
   const opt = useScope(scope);
   const people = usePeopleStore((s) => s.people);
   const uplines = useUplines();
+  const viewer = useViewer();
+  const privacy = useUplinePrivacyMap();
   const moves = usePipelineStore((s) => s.moves);
   const settings = usePipelineStore((s) => s.settings);
   const name = useNamer();
   const today = localDate();
   return useMemo(() => {
-    if (!opt) return null;
+    if (!opt || !viewer) return null;
+    const allowedOwners = new Set(
+      [...opt.owners].filter(
+        (id) =>
+          id === viewer.personId || (privacy.get(id)?.recruitingAccess ?? "edit") !== "private",
+      ),
+    );
     const reaches = reachesFor(moves);
-    const act = monthActivity(reaches, opt.owners, month, today);
+    const act = monthActivity(reaches, allowedOwners, month, today);
     const eff = effectiveSettings(chainOf(people, opt.leaderId, uplines), settings);
-    const goal = scope === "mine" ? null : eff.mg1Goal;
+    const isPersonal = scope === "mine" || scope.endsWith(":mine");
+    const goal = isPersonal ? eff.personalMg1Goal : eff.mg1Goal;
     return {
       ...act,
-      series: monthlySeries(reaches, opt.owners, "first_meeting", month, 6),
+      series: monthlySeries(reaches, allowedOwners, "first_meeting", month, 6),
       goal,
-      goalFrom: eff.goalFrom ? name(eff.goalFrom) : null,
+      teamGoal: eff.mg1Goal,
+      personalGoal: eff.personalMg1Goal,
+      goalFrom: isPersonal
+        ? eff.personalMg1Goal !== null
+          ? name(opt.leaderId)
+          : null
+        : eff.goalFrom
+          ? name(eff.goalFrom)
+          : null,
       pace:
         goal !== null && monthOf(today) === month
           ? goalPace(act.counts.first_meeting, goal, today)
           : null,
     };
-  }, [opt, people, moves, settings, name, month, today, scope, uplines]);
+  }, [opt, viewer, privacy, people, moves, settings, name, month, today, scope, uplines]);
 }
 
 /** Months that have activity (oldest first, up to 12), always including this one. */
@@ -534,7 +662,7 @@ export function usePipelineSummary(): {
   bands: Record<RecruitingBand, number>;
 } | null {
   const month = monthOf(localDate());
-  const board = usePipelineBoard("team", month);
+  const board = useRecruitingBoard("team", month);
   const act = usePipelineActivity("team", month);
   return useMemo(() => {
     if (!board || !act) return null;
@@ -547,7 +675,7 @@ export function usePipelineSummary(): {
 }
 
 // ---------------------------------------------------------------------------
-// Team settings
+// Team & personal settings / goals
 // ---------------------------------------------------------------------------
 
 export interface TeamSettingsView {
@@ -556,13 +684,24 @@ export interface TeamSettingsView {
   mg1Goal: number;
   goalFrom: string | null;
   goalFromId: string | null;
+  customerMeetingGoal: number;
+  customerGoalFrom: string | null;
+  customerGoalFromId: string | null;
+  personalMg1Goal: number | null;
+  personalCustomerMeetingGoal: number | null;
   targets: ConversionTargets;
   targetsFrom: string | null;
   targetsFromId: string | null;
   /** The viewer's own team: they may change it. */
   canEdit: boolean;
   /** What the viewer would inherit if they cleared their own values. */
-  inherited: { mg1Goal: number; targets: ConversionTargets; from: string | null };
+  inherited: {
+    mg1Goal: number;
+    customerMeetingGoal: number;
+    targets: ConversionTargets;
+    from: string | null;
+    customerFrom: string | null;
+  };
 }
 
 export function useTeamSettings(scope: PipelineScope): TeamSettingsView | null {
@@ -582,17 +721,80 @@ export function useTeamSettings(scope: PipelineScope): TeamSettingsView | null {
       mg1Goal: eff.mg1Goal,
       goalFrom: eff.goalFrom ? name(eff.goalFrom) : null,
       goalFromId: eff.goalFrom,
+      customerMeetingGoal: eff.customerMeetingGoal,
+      customerGoalFrom: eff.customerGoalFrom ? name(eff.customerGoalFrom) : null,
+      customerGoalFromId: eff.customerGoalFrom,
+      personalMg1Goal: eff.personalMg1Goal,
+      personalCustomerMeetingGoal: eff.personalCustomerMeetingGoal,
       targets: eff.targets,
       targetsFrom: eff.targetsFrom ? name(eff.targetsFrom) : null,
       targetsFromId: eff.targetsFrom,
       canEdit: opt.leaderId === viewer.personId && viewer.role !== "candidate",
       inherited: {
         mg1Goal: up.mg1Goal,
+        customerMeetingGoal: up.customerMeetingGoal,
         targets: up.targets,
         from: up.goalFrom ? name(up.goalFrom) : null,
+        customerFrom: up.customerGoalFrom ? name(up.customerGoalFrom) : null,
       },
     };
   }, [opt, people, settings, viewer, name, uplines]);
+}
+
+export interface PipelineGoalsView {
+  board: BoardKind;
+  /** Whose goals these are (self, or a downline inspected via `person:<id>`). */
+  personId: string;
+  /** Team monthly meeting goal (inherited down sponsor chain when unset). */
+  teamGoal: number;
+  teamGoalFrom: string | null;
+  teamGoalFromId: string | null;
+  /** Own-only personal monthly meeting goal (null when unset; never inherited). */
+  personalGoal: number | null;
+  /** True when `personId` explicitly set their own team goal (not inherited). */
+  ownTeamGoal: boolean;
+  /** What `personId` would inherit if they cleared their own team goal. */
+  inherited: { teamGoal: number; from: string | null };
+  /** True when the viewer is editing their own goals. */
+  canEdit: boolean;
+}
+
+/** Adaptive Team + Personal monthly meeting goals for either pipeline and any scope. */
+export function usePipelineGoals(board: BoardKind, scope: PipelineScope): PipelineGoalsView | null {
+  const s = useTeamSettings(scope);
+  return useMemo(() => {
+    if (!s) return null;
+    if (board === "customer") {
+      return {
+        board,
+        personId: s.personId,
+        teamGoal: s.customerMeetingGoal,
+        teamGoalFrom: s.customerGoalFrom,
+        teamGoalFromId: s.customerGoalFromId,
+        personalGoal: s.personalCustomerMeetingGoal,
+        ownTeamGoal: s.customerGoalFromId === s.personId,
+        inherited: {
+          teamGoal: s.inherited.customerMeetingGoal,
+          from: s.inherited.customerFrom,
+        },
+        canEdit: s.canEdit,
+      };
+    }
+    return {
+      board,
+      personId: s.personId,
+      teamGoal: s.mg1Goal,
+      teamGoalFrom: s.goalFrom,
+      teamGoalFromId: s.goalFromId,
+      personalGoal: s.personalMg1Goal,
+      ownTeamGoal: s.goalFromId === s.personId,
+      inherited: {
+        teamGoal: s.inherited.mg1Goal,
+        from: s.inherited.from,
+      },
+      canEdit: s.canEdit,
+    };
+  }, [board, s]);
 }
 
 // ---------------------------------------------------------------------------
@@ -714,6 +916,7 @@ export function usePipelineConversions(
   const settings = usePipelineStore((s) => s.settings);
   const shares = usePipelineStore((s) => s.shares);
   const viewer = useViewer();
+  const privacy = useUplinePrivacyMap();
   const columns = usePipelineColumns(opt?.leaderId);
   const chatPeople = useChatPeople();
   const names = useStageNames("recruiting");
@@ -733,13 +936,19 @@ export function usePipelineConversions(
   const remoteShared = useSharedCounts(IS_SUPABASE ? sharers : [], from, to);
   return useMemo(() => {
     if (!opt || !viewer) return null;
+    const allowedOwners = new Set(
+      [...opt.owners].filter(
+        (id) =>
+          id === viewer.personId || (privacy.get(id)?.recruitingAccess ?? "edit") !== "private",
+      ),
+    );
     const reaches = reachesFor(moves);
-    const counts = countReaches(reaches, opt.owners, from, to);
+    const counts = countReaches(reaches, allowedOwners, from, to);
     const { targets } = effectiveSettings(chainOf(people, opt.leaderId, uplines), settings);
     const stats = transitionStats(counts, targets);
     const gap = biggestGap(stats);
     const breakdowns = STEP_BANDS.map((b) =>
-      bandBreakdown(moves, reaches, columns, opt.owners, b, from, to),
+      bandBreakdown(moves, reaches, columns, allowedOwners, b, from, to),
     );
     const byId = new Map(people.map((p) => [p.id, p]));
     const rowFor = (id: string, c: MilestoneCounts, shared: boolean): HotspotRow => {
@@ -754,7 +963,7 @@ export function usePipelineConversions(
         shared,
       };
     };
-    const own = [...opt.owners].filter((id) => canSeeStatsOf(people, viewer, id, shares));
+    const own = [...allowedOwners].filter((id) => canSeeStatsOf(people, viewer, id, shares));
     const perOwner = countReachesByOwner(reaches, own, from, to);
     const rows = own
       .map((id) => rowFor(id, perOwner.get(id)!, false))
@@ -782,11 +991,12 @@ export function usePipelineConversions(
       targets,
       rows,
       sharedRows,
-      referralSources: referralSourcesByStep(moves, reaches, opt.owners, from, to, MILESTONES),
+      referralSources: referralSourcesByStep(moves, reaches, allowedOwners, from, to, MILESTONES),
     };
   }, [
     opt,
     viewer,
+    privacy,
     from,
     to,
     moves,
@@ -835,46 +1045,54 @@ export interface ProspectPipeline {
   registered: (RegisteredProfile & { days: number; stale: boolean }) | null;
   /** A registered person taken off the board (on a board with steps after Registered): can be put back. */
   registeredDropped: boolean;
-  /** False for the viewer's own card: nobody moves, takes off or puts back their own card. */
+  /** False when view-only or for the viewer's own card. */
   canMove: boolean;
+  revisitAt?: string | null;
+  revisitNote?: string | null;
+  dueRevisit?: boolean;
 }
 
 export function useProspectPipeline(personId: string | undefined): ProspectPipeline | null {
   const viewer = useViewer();
   const people = usePeopleStore((s) => s.people);
   const ids = useVisibleIds();
+  const privacy = useUplinePrivacyMap();
   const data = usePipelineStore();
   const lastContact = useLastContactMap();
   const columns = usePipelineColumns(viewer?.personId);
-  const uplines = useUplines();
   const name = useNamer();
-  const def = useBoardDef("recruiting");
   const today = localDate();
   const timeZone = useWorkspaceTimezone();
   return useMemo(() => {
     if (!viewer || viewer.role === "candidate" || !personId || !ids.has(personId)) return null;
     const person = people.find((p) => p.id === personId);
-    if (!person || person.bizClass === "customer") return null;
+    if (!person || isArchived(person)) return null;
+    const contact = isContact(person);
+    const registered = isRegisteredPerson(person);
+    if (!contact && !registered) return null;
+    if (contact && !canSeeRecruitingFor(viewer, person, privacy, people)) return null;
     const moves = data.moves
       .filter((m) => m.personId === personId)
       .sort((a, b) => b.movedAt.localeCompare(a.movedAt));
-    const prospect = person.bizClass === "prospect";
     const stored = data.cards.find((c) => c.personId === personId) ?? null;
+    const onRecruiting =
+      contact && (person.bizClass === "prospect" || (!!stored && !stored.droppedAt));
+    const todayDay = timeZone ? zonedDay(new Date().toISOString(), timeZone) : today;
     // A registered person on a board with steps after Registered: in progress, finished or off it.
-    const after = isRegisteredPerson(person)
+    const after = registered
       ? afterRegistered({
           columns,
           steps: data.steps,
           people: [person],
           cards: data.cards,
           moves: data.moves,
-          today: zonedDay(new Date().toISOString(), timeZone),
+          today: todayDay,
           timeZone,
         })
       : null;
     const reg = after ? registeredProfile(after, personId) : null;
-    if (!prospect && moves.length === 0 && !reg) return null;
-    const card = prospect
+    if (!onRecruiting && !stored && moves.length === 0 && !reg) return null;
+    const card = contact
       ? (boardCards([person], stored ? [stored] : [])[0]?.card ?? stored)
       : stored;
     const colIds = new Set(columns.map((c) => c.id));
@@ -891,15 +1109,16 @@ export function useProspectPipeline(personId: string | undefined): ProspectPipel
       column = columns.find((c) => c.id === id) ?? null;
       if (id !== card.column) ownStep = stepById.get(card.column)?.label ?? null;
     }
+    const dueRevisit = !!card && isDueForRevisit(card, todayDay);
     return {
-      onBoard: prospect && !!card && !card.droppedAt,
-      dropped: prospect && !!card?.droppedAt,
+      onBoard: onRecruiting && !!card && !card.droppedAt,
+      dropped: contact && !!card?.droppedAt,
       card,
       column,
       ownStep,
       days: card ? daysInColumn(card.enteredAt, today) : 0,
       stale:
-        card && isMilestoneBand(recruitingBand(card.column, data.steps))
+        card && !dueRevisit && isMilestoneBand(recruitingBand(card.column, data.steps))
           ? isStale(card.enteredAt, lastContact.get(personId), today)
           : false,
       history: moves.map((m) => ({
@@ -911,7 +1130,7 @@ export function useProspectPipeline(personId: string | undefined): ProspectPipel
         by: name(m.movedBy),
       })),
       columns,
-      ownerId: person.sponsorId ?? null,
+      ownerId: contact ? contactOwnerId(person) : (person.sponsorId ?? null),
       registered: reg
         ? {
             ...reg,
@@ -920,9 +1139,14 @@ export function useProspectPipeline(personId: string | undefined): ProspectPipel
           }
         : null,
       registeredDropped: !!after?.enabled && !reg && !!stored?.droppedAt,
-      canMove: personId !== viewer.personId,
+      canMove: registered
+        ? personId !== viewer.personId
+        : canEditRecruitingFor(viewer, person, privacy, people),
+      revisitAt: card?.revisitAt ?? null,
+      revisitNote: card?.revisitNote ?? null,
+      dueRevisit,
     };
-  }, [viewer, personId, ids, people, data, columns, lastContact, today, name, timeZone]);
+  }, [viewer, personId, ids, privacy, people, data, columns, lastContact, today, name, timeZone]);
 }
 
 // ---------------------------------------------------------------------------

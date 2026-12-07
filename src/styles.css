@@ -195,6 +195,9 @@
   --color-stage-customer: var(--stage-customer);
   --color-stage-customer-soft: var(--amber-soft);
   --color-stage-customer-ink: var(--amber-ink);
+  --color-stage-contact: var(--stage-contact);
+  --color-stage-contact-soft: var(--info-soft);
+  --color-stage-contact-ink: var(--info-ink);
 
   /* Semantic tones */
   --color-good: var(--ok);
@@ -523,9 +526,10 @@ html[data-glass="on"] .glass-lifted {
  */
 html[data-glass="on"]
   [data-glass-still]
-  > :is(.glass, :is(.rounded-card, [class*=":rounded-card"]):is(.bg-card, .bg-surface, .bg-popover)):not(
-    .glass-lifted
-  ) {
+  > :is(
+    .glass,
+    :is(.rounded-card, [class*=":rounded-card"]):is(.bg-card, .bg-surface, .bg-popover)
+  ):not(.glass-lifted) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

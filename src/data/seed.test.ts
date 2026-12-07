@@ -34,7 +34,9 @@ describe("seed people", () => {
     );
     expect(byId.get("9")?.sponsorId).toBe("4");
     expect(byId.get("21")?.sponsorId).toBe("4");
-    expect(people.filter((p) => p.ownerId === "4").map((p) => p.id)).toEqual(["c8"]);
+    expect(
+      people.filter((p) => p.ownerId === "4" && p.bizClass === "customer").map((p) => p.id),
+    ).toEqual(["c8"]);
   });
 });
 

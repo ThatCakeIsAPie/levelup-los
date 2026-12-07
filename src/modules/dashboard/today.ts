@@ -338,9 +338,11 @@ export function buildTodayItems(input: TodayInput): TodayItem[] {
   }
 
   for (const p of input.people) {
-    if (skip?.has(p.id)) continue;
-    // 3. Customers past the contact threshold (own customers only are visible).
+    if (skip?.has(p.id) || p.archivedAt) continue;
+    // 3. Customers past the contact threshold (own customers only).
     if (effectiveBizClass(p, now) === "customer") {
+      const owner = p.ownerId ?? p.sponsorId;
+      if (owner && owner !== input.viewerId) continue;
       const { days, never } = daysSinceContact(p, input.lastContact, today);
       const t = input.settings.customerDays;
       if (days === null || days > t) {
@@ -405,6 +407,7 @@ export function buildTodayItems(input: TodayInput): TodayItem[] {
       });
       continue;
     }
+    if (effectiveBizClass(p, now) !== "prospect") continue;
     const check = prospectCheckIn(
       p,
       input.lastContact.get(p.id),
@@ -451,6 +454,7 @@ function inviteItems(input: TodayInput, now: Date, today: string): TodayItem[] {
     (p) =>
       p.ownerId === input.viewerId &&
       effectiveBizClass(p, now) === "customer" &&
+      !p.archivedAt &&
       !input.doNotContact?.has(p.id),
   );
   if (!mine.length) return [];

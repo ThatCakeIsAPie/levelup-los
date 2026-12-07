@@ -298,7 +298,7 @@ function LogFlow({
       {step.view === "recruiting" && (
         <div className="grid gap-4">
           <OptionGrid
-            label="What happened"
+            label="Entry type"
             options={RECRUIT}
             value={step.kind}
             onChange={(kind) => setStep({ view: "recruiting", kind })}
@@ -318,7 +318,7 @@ function LogFlow({
       {step.view === "selling" && (
         <div className="grid gap-4">
           <OptionGrid
-            label="What happened"
+            label="Entry type"
             options={SELL}
             value={step.kind}
             onChange={(kind) => setStep({ view: "selling", kind })}

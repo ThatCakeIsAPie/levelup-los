@@ -69,24 +69,25 @@ describe("which columns take which card", () => {
       expect(canDropOn("registered", c)).toBe(false);
   });
 
-  it("a prospect's card goes everywhere it could before, Registered included, but not to a step after it", () => {
+  it("a prospect's card goes everywhere it could before, Registered included, but not to Ready to revisit or a step after Registered", () => {
     const refused = columns.filter((c) => !canDropOn("prospect", c)).map((c) => c.id);
-    expect(refused).toEqual(["s-act", "s-core"]);
+    expect(refused).toEqual(["revisit", "s-act", "s-core"]);
     expect(canDropOn("prospect", col("registered"))).toBe(true);
     expect(canDropOn("prospect", col("first_plan"))).toBe(true);
     expect(canDropOn("prospect", col("not_interested"))).toBe(true);
+    expect(canDropOn("prospect", col("revisit"))).toBe(false);
   });
 
-  it("a board with no step after Registered refuses a prospect nothing", () => {
+  it("a board with no step after Registered refuses a prospect only Ready to revisit", () => {
     const plain = columnsFor(["1"], [], [], RECRUITING_BOARD);
-    expect(plain.every((c) => canDropOn("prospect", c))).toBe(true);
+    expect(plain.filter((c) => !canDropOn("prospect", c)).map((c) => c.id)).toEqual(["revisit"]);
     expect(plain.some((c) => isAfterRegisteredStep(c))).toBe(false);
   });
 
   it("a step of another band is not a step after Registered", () => {
     const cols = columnsFor(["1"], [step("s-info", 0, "first_plan")], [], RECRUITING_BOARD);
     expect(cols.filter((c) => isAfterRegisteredStep(c))).toEqual([]);
-    expect(cols.every((c) => canDropOn("prospect", c))).toBe(true);
+    expect(cols.filter((c) => !canDropOn("prospect", c)).map((c) => c.id)).toEqual(["revisit"]);
   });
 });
 
@@ -98,13 +99,14 @@ describe("the profile's Move to… choices", () => {
       "s-core",
     ]);
   });
-  it("a prospect: every column but the steps after Registered", () => {
+  it("a prospect: every column except Ready to revisit and the steps after Registered", () => {
     const ids = moveChoices("prospect", columns).map((c) => c.id);
     expect(ids).toContain("registered");
     expect(ids).toContain("contact");
+    expect(ids).not.toContain("revisit");
     expect(ids).not.toContain("s-act");
     expect(ids).not.toContain("s-core");
-    expect(ids).toHaveLength(columns.length - 2);
+    expect(ids).toHaveLength(columns.length - 3);
   });
 });
 

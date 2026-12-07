@@ -118,6 +118,7 @@ describe("columns: milestones, bands and inherited steps", () => {
   it("the four milestones are always there, in order, with steps in the band after their milestone", () => {
     expect(ids("1")).toEqual([
       "not_contacted",
+      "revisit",
       "contact",
       "story",
       "door",
@@ -127,6 +128,7 @@ describe("columns: milestones, bands and inherited steps", () => {
       "f1",
       "info3",
       "registered",
+      "not_now",
       "referral_source",
       "not_interested",
       "do_not_contact",
@@ -136,6 +138,7 @@ describe("columns: milestones, bands and inherited steps", () => {
   it("downlines inherit the whole chain's steps, uplines' first", () => {
     expect(ids("4")).toEqual([
       "not_contacted",
+      "revisit",
       "contact",
       "story",
       "door",
@@ -146,6 +149,7 @@ describe("columns: milestones, bands and inherited steps", () => {
       "f1",
       "info3",
       "registered",
+      "not_now",
       "referral_source",
       "not_interested",
       "do_not_contact",
@@ -267,6 +271,9 @@ describe("moves", () => {
       bizClass: "apprentice",
       pipelineStage: "apprentice",
       businessStartDate: "2026-10-13",
+      ownerId: null,
+      archivedAt: null,
+      archivedBy: null,
     });
   });
 
@@ -806,6 +813,10 @@ describe("team settings and stale cards", () => {
     expect(nobody).toEqual({
       mg1Goal: 80,
       goalFrom: null,
+      customerMeetingGoal: 12,
+      customerGoalFrom: null,
+      personalMg1Goal: null,
+      personalCustomerMeetingGoal: null,
       targets: DEFAULT_TARGETS,
       targetsFrom: null,
       checkIns: { hot: 3, warm: 6, cold: 12, notInterested: 12 },

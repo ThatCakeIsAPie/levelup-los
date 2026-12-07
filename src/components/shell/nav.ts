@@ -3,18 +3,15 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
-  Contact,
   FileBarChart,
   Kanban,
   LayoutDashboard,
   Library,
-  ListChecks,
   Megaphone,
   MessageCircle,
   Network,
   Route,
   Settings,
-  ShoppingBag,
   Sprout,
   Users,
   Wallet,
@@ -32,7 +29,6 @@ export type NavPath =
   | "/people"
   | "/mindmap"
   | "/events"
-  | "/customers"
   | "/wallet"
   | "/campaigns"
   | "/reports"
@@ -41,22 +37,17 @@ export type NavPath =
 /** Which live count a nav item shows as an amber badge. */
 export type NavBadge = "chats" | "inbox" | "events";
 
-/** The four sides of the business: the phone tabs and the sidebar sections. */
-export type NavCategory = "growth" | "customers" | "team" | "events";
-
-/** `/customers` tabs, as the route's `tab` search param (undefined: the pipeline). */
-export type CustomersTabParam = "list" | "customers";
+/** The sides of the business: the phone tabs and the grouped sidebar sections. */
+export type NavCategory = "growth" | "team" | "events";
 
 export interface NavItem {
   to: NavPath;
   label: string;
-  /** Shorter label for the phone section links ("Pipeline" for "Recruiting pipeline"). */
+  /** Shorter label for the phone section links. */
   short?: string;
   icon: LucideIcon;
   /** Only active on an exact match (Home). */
   exact?: boolean;
-  /** `/customers` items: which tab (they are tabs of one page). */
-  customersTab?: CustomersTabParam | null;
   /** Your own profile (`/people/<you>`, your growth path) instead of `to`. */
   profile?: boolean;
   badge?: NavBadge;
@@ -73,12 +64,10 @@ export interface NavSection {
 }
 
 /**
- * The navigation, by the sides of the business: Personal growth, Customers
- * (customer sales), My team (recruiting) and Events, then More. The desktop
- * sidebar shows every section; on phones the four categories are the tabs and
- * Home, Chats and the Inbox sit in the top bar. Items show only when their
- * area is unlocked; Chats, Library and Campaigns also follow the team's
- * feature switches.
+ * The navigation, by the sides of the business: Personal, My team (Pipelines
+ * and Team map) and Events, then More. The desktop sidebar shows every section;
+ * on phones the category tabs sit around the Log button and Home, Chats and
+ * the Inbox sit in the top bar.
  */
 export const NAV_SECTIONS: NavSection[] = [
   {
@@ -89,40 +78,13 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    label: "Personal growth",
+    label: "Personal",
     category: "growth",
     items: [
       { to: "/learning", label: "Learning", icon: BookOpen, area: "learning" },
       { to: "/library", label: "Library", icon: Library, area: "library" },
+      { to: "/people", label: "People", icon: Users, area: "people" },
       { to: "/people", label: "My path", icon: Route, profile: true, area: "profile" },
-    ],
-  },
-  {
-    label: "Customers",
-    category: "customers",
-    items: [
-      {
-        to: "/customers",
-        label: "Customer pipeline",
-        short: "Pipeline",
-        icon: Kanban,
-        customersTab: null,
-        area: "customers",
-      },
-      {
-        to: "/customers",
-        label: "Your list",
-        icon: ListChecks,
-        customersTab: "list",
-        area: "customers",
-      },
-      {
-        to: "/customers",
-        label: "Customers",
-        icon: Contact,
-        customersTab: "customers",
-        area: "customers",
-      },
     ],
   },
   {
@@ -131,13 +93,12 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       {
         to: "/pipeline",
-        label: "Recruiting pipeline",
-        short: "Pipeline",
+        label: "Pipelines",
+        short: "Pipelines",
         icon: Kanban,
         area: "pipeline",
       },
       { to: "/mindmap", label: "Team map", icon: Network, area: "team" },
-      { to: "/people", label: "People", icon: Users, area: "people" },
     ],
   },
   {
@@ -160,28 +121,24 @@ export const NAV_SECTIONS: NavSection[] = [
 
 /** The phone tab for each category. */
 export const CATEGORY_TAB: Record<NavCategory, { label: string; icon: LucideIcon }> = {
-  growth: { label: "Growth", icon: Sprout },
-  customers: { label: "Customers", icon: ShoppingBag },
-  team: { label: "Team", icon: Users },
+  growth: { label: "Personal", icon: Sprout },
+  team: { label: "Pipelines", icon: Kanban },
   events: { label: "Events", icon: CalendarDays },
 };
 
-/**
- * Categories whose pages get the phone section links (Learning · Library ·
- * My path). Customers is one page with its own tabs, so it needs none.
- */
+/** Categories whose pages get the phone section links above the content. */
 export const SECTION_LINKS: readonly NavCategory[] = ["growth", "team", "events"];
 
 /**
- * The new apprentice's sidebar (until First sponsor): five things, no
- * grouping (docs/design/mvp-mockup.html "A brand-new apprentice"). Chats, the
- * Inbox and the Library join when the team switches them on.
+ * The new apprentice's sidebar (until First sponsor): flat unlocked items
+ * (contacts-only People, unified Pipelines, Events, Inbox, Learning, Library, Wallet).
  */
 export const STARTER_NAV: NavItem[] = [
   { to: "/", label: "Home", icon: LayoutDashboard, exact: true, area: "home" },
   { to: "/chats", label: "Chats", icon: MessageCircle, badge: "chats", area: "chats" },
   { to: "/inbox", label: "Inbox", icon: Bell, badge: "inbox", area: "inbox" },
-  { to: "/customers", label: "Customers", icon: Contact, area: "customers" },
+  { to: "/people", label: "People", icon: Users, area: "people" },
+  { to: "/pipeline", label: "Pipelines", icon: Kanban, area: "pipeline" },
   { to: "/events", label: "Events", icon: CalendarDays, badge: "events", area: "events" },
   { to: "/learning", label: "Learning", icon: BookOpen, area: "learning" },
   { to: "/library", label: "Library", icon: Library, area: "library" },
@@ -203,11 +160,11 @@ export function underPath(pathname: string, base: string): boolean {
 export const inAny = (pathname: string, bases: string[]) =>
   bases.some((b) => underPath(pathname, b));
 
-/** Where the app is: the path, the `/customers` tab, and whose profile is yours. */
+/** Where the app is: the path and whose profile is yours. */
 export interface NavLocation {
   /** The app path (without the deploy base). */
   pathname: string;
-  /** The `tab` search param. */
+  /** The `tab` search param (unused legacy field kept optional for compatibility). */
   tab?: string;
   /** Your person id (your profile is "My path", other profiles are People). */
   me: string;
@@ -219,10 +176,6 @@ export function itemActive(item: NavItem, loc: NavLocation): boolean {
   if (item.profile) return mine;
   if (item.to === "/people") return underPath(loc.pathname, "/people") && !mine;
   if (item.exact) return loc.pathname === item.to;
-  if (item.customersTab !== undefined) {
-    const tab = loc.tab === "list" || loc.tab === "customers" ? loc.tab : null;
-    return underPath(loc.pathname, item.to) && tab === item.customersTab;
-  }
   return underPath(loc.pathname, item.to);
 }
 

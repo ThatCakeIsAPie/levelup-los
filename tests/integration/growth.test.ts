@@ -98,10 +98,10 @@ afterAll(async () => {
 });
 
 describe("growth path data", () => {
-  it("Anita loads the PV of her whole team, but not their customers", async () => {
+  it("Anita loads the PV of her whole team and visible downline contacts under open defaults", async () => {
     const snap = await fetchSnapshot(await login("anita"), "2");
     expect(snap.crm.sales.some((s) => s.id === "sg1" && s.personId === "700")).toBe(true);
-    expect(snap.crm.people.some((p) => p.id === "c11")).toBe(false);
+    expect(snap.crm.people.some((p) => p.id === "c11")).toBe(true);
     expect(snap.crm.pvOverrides.map((o) => o.personId).sort()).toEqual(
       ["17", "2", "201", "203", "301", "4", "701"].sort(),
     );
@@ -134,9 +134,11 @@ describe("growth path data", () => {
     expect(maria.thisMonth.groupPv).toBeLessThan(7500);
   });
 
-  it("Tasha loads her own path, nothing above her", async () => {
+  it("Tasha loads her own path and contacts, nothing above her", async () => {
     const snap = await fetchSnapshot(await login("tasha"), "700");
-    expect(snap.crm.people.map((p) => p.id).sort()).toEqual(["700", "c11"]);
+    expect(snap.crm.people.some((p) => p.id === "700")).toBe(true);
+    expect(snap.crm.people.some((p) => p.id === "c11")).toBe(true);
+    expect(snap.crm.people.every((p) => p.id === "700" || p.ownerId === "700")).toBe(true);
     expect(snap.crm.sales.map((s) => s.id).sort()).toEqual(["sg1", "sg2"]);
     expect(snap.crm.pvOverrides).toHaveLength(0);
     expect(snap.crm.milestoneMarks).toHaveLength(0);

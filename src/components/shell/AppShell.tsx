@@ -7,10 +7,10 @@ import {
   BookOpen,
   CalendarDays,
   ChevronsUpDown,
-  Contact,
   FileBarChart,
   House,
   Info,
+  Kanban,
   Library,
   LockOpen,
   LogOut,
@@ -26,6 +26,7 @@ import {
   Sun,
   User,
   UserCircle,
+  Users,
   Wallet,
   WifiOff,
   X,
@@ -48,7 +49,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ErrorBoundary, Logo, PersonAvatar, Sensitive } from "@/components/brand";
+import { ErrorBoundary, Logo, PersonAvatar, Sensitive, useIsDesktop } from "@/components/brand";
 import { LogButton } from "@/components/log/LogButton";
 import { startFeedback, useFeedbackFlow } from "@/components/feedback/feedbackFlow";
 import { useInviteDialogStore } from "@/modules/invites/inviteDialogStore";
@@ -133,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <DesktopBar />
       <main
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col overflow-y-auto lg:pt-0",
+          "relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto lg:pt-0",
           starter && "pt-safe",
         )}
         data-scroll-restoration-id="app-main"
@@ -287,8 +288,7 @@ function useNavLocation(): NavLocation {
 
 /**
  * A nav item's link. The active state comes from itemActive (your profile is
- * My path, not People; the Customers items are tabs of one page), so the
- * router's own matching is narrowed to the exact page.
+ * My path, not People), so the router's own matching is narrowed to the exact page.
  */
 function NavItemLink({
   item,
@@ -314,12 +314,6 @@ function NavItemLink({
   if (item.profile)
     return (
       <Link to="/people/$id" params={{ id: me }} {...common}>
-        {children}
-      </Link>
-    );
-  if (item.customersTab !== undefined)
-    return (
-      <Link to="/customers" search={{ tab: item.customersTab ?? undefined }} {...common}>
         {children}
       </Link>
     );
@@ -595,7 +589,7 @@ function CategoryTabBar() {
   );
 }
 
-/** The new apprentice's tabs: Home · Customers · + · Events · Me. */
+/** The new apprentice's tabs: Home · People · + · Events · Me. */
 function StarterTabBar({ onMore }: { onMore: () => void }) {
   const pathname = appPath(useRouterState({ select: (s) => s.location.pathname }));
   const counts = useBadgeCounts();
@@ -607,9 +601,9 @@ function StarterTabBar({ onMore }: { onMore: () => void }) {
         <TabIcon icon={House} />
         Home
       </Link>
-      <Link to="/customers" className={TAB} activeProps={TAB_ON}>
-        <TabIcon icon={Contact} />
-        Customers
+      <Link to="/people" className={TAB} activeProps={TAB_ON}>
+        <TabIcon icon={Users} />
+        People
       </Link>
       <LogFab />
       <Link to="/events" className={TAB} activeProps={TAB_ON}>
@@ -690,11 +684,12 @@ function TopBar({ onMore }: { onMore: () => void }) {
  * the page. Customers has its own tabs; a category with one page shows none.
  */
 function SectionLinks() {
+  const desktop = useIsDesktop();
   const { unlocks } = useNavAccess();
   const loc = useNavLocation();
   const category = activeCategory(loc);
   const section = NAV_SECTIONS.find((s) => s.category === category);
-  if (!category || !section || !SECTION_LINKS.includes(category)) return null;
+  if (desktop || !category || !section || !SECTION_LINKS.includes(category)) return null;
   const items = section.items.filter((i) => unlocks.can[i.area]);
   if (items.length < 2) return null;
   return (
@@ -790,6 +785,12 @@ function MoreSheet({
                   {badgeText(counts.inbox)}
                 </span>
               )}
+            </Link>
+          )}
+          {starter && unlocks.can.pipeline && (
+            <Link to="/pipeline" onClick={close} className={row} activeProps={rowOn}>
+              <Kanban className={icon} aria-hidden="true" />
+              Pipelines
             </Link>
           )}
           {starter && (

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, activeCategory, appPath, itemActive, type NavItem } from "./nav";
+import {
+  NAV_SECTIONS,
+  STARTER_NAV,
+  activeCategory,
+  appPath,
+  itemActive,
+  type NavItem,
+} from "./nav";
 
 const item = (label: string): NavItem => {
   const found = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.label === label);
   if (!found) throw new Error(label);
   return found;
 };
-const at = (pathname: string, tab?: string) => ({ pathname, tab, me: "1" });
+const at = (pathname: string) => ({ pathname, me: "1" });
 
 describe("itemActive", () => {
   it("your own profile is My path, everyone else's is People", () => {
@@ -17,13 +24,17 @@ describe("itemActive", () => {
     expect(itemActive(item("My path"), at("/people/12"))).toBe(false);
   });
 
-  it("the Customers items follow the page's tab", () => {
-    expect(itemActive(item("Customer pipeline"), at("/customers"))).toBe(true);
-    expect(itemActive(item("Customer pipeline"), at("/customers", "list"))).toBe(false);
-    expect(itemActive(item("Your list"), at("/customers", "list"))).toBe(true);
-    expect(itemActive(item("Customers"), at("/customers", "customers"))).toBe(true);
-    // An unknown tab is the pipeline, as on the page.
-    expect(itemActive(item("Customer pipeline"), at("/customers", "nope"))).toBe(true);
+  it("unified Pipelines highlights on /pipeline and omits legacy customer/your-list items", () => {
+    expect(itemActive(item("Pipelines"), at("/pipeline"))).toBe(true);
+    const allLabels = [...NAV_SECTIONS.flatMap((s) => s.items), ...STARTER_NAV].map((i) => i.label);
+    expect(allLabels).not.toContain("Customers");
+    expect(allLabels).not.toContain("Your list");
+    expect(allLabels).not.toContain("Customer pipeline");
+    expect(allLabels).not.toContain("Recruiting pipeline");
+    expect(NAV_SECTIONS.map((s) => s.label)).not.toContain("Personal growth");
+    expect(NAV_SECTIONS.find((s) => s.label === "Personal")?.items.map((i) => i.label)).toContain(
+      "People",
+    );
   });
 
   it("Home is exact; other items cover their sub-pages", () => {
@@ -35,13 +46,13 @@ describe("itemActive", () => {
 });
 
 describe("activeCategory", () => {
-  it("maps pages to the four sides of the business", () => {
+  it("maps pages to Personal, Team, and Events", () => {
     expect(activeCategory(at("/learning"))).toBe("growth");
+    expect(activeCategory(at("/people"))).toBe("growth");
     expect(activeCategory(at("/people/1"))).toBe("growth");
-    expect(activeCategory(at("/customers", "list"))).toBe("customers");
+    expect(activeCategory(at("/people/4"))).toBe("growth");
     expect(activeCategory(at("/pipeline"))).toBe("team");
     expect(activeCategory(at("/mindmap"))).toBe("team");
-    expect(activeCategory(at("/people/4"))).toBe("team");
     expect(activeCategory(at("/wallet"))).toBe("events");
     expect(activeCategory(at("/events/42"))).toBe("events");
   });

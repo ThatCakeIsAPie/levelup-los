@@ -93,11 +93,11 @@ insert into public.members (workspace_id, person_id, user_id, role) values
   ('p3b', 'p3b1', pg_temp.login(3), 'member'),
   ('p3b', 'p3x',  pg_temp.login(4), 'member');
 
-insert into public.agent_connections (id, user_id, person_id, workspace_id, label, key_hash, access, revoked_at) values
-  (pg_temp.conn(1), pg_temp.login(1), 'p3l',  'p3b', 'Lena write',   pg_temp.hash('3b-1'), 'write', null),
-  (pg_temp.conn(2), pg_temp.login(2), 'p3a',  'p3b', 'Alex write',   pg_temp.hash('3b-2'), 'write', null),
-  (pg_temp.conn(3), pg_temp.login(2), 'p3a',  'p3b', 'Alex read',    pg_temp.hash('3b-3'), 'read',  null),
-  (pg_temp.conn(4), pg_temp.login(4), 'p3x',  'p3b', 'Xavier write', pg_temp.hash('3b-4'), 'write', null);
+insert into public.agent_connections (id, user_id, person_id, workspace_id, label, key_hash, access, revoked_at, downline_write_until) values
+  (pg_temp.conn(1), pg_temp.login(1), 'p3l',  'p3b', 'Lena write',   pg_temp.hash('3b-1'), 'write', null, now() + interval '4 hours'),
+  (pg_temp.conn(2), pg_temp.login(2), 'p3a',  'p3b', 'Alex write',   pg_temp.hash('3b-2'), 'write', null, null),
+  (pg_temp.conn(3), pg_temp.login(2), 'p3a',  'p3b', 'Alex read',    pg_temp.hash('3b-3'), 'read',  null, null),
+  (pg_temp.conn(4), pg_temp.login(4), 'p3x',  'p3b', 'Xavier write', pg_temp.hash('3b-4'), 'write', null, null);
 
 select pg_temp.pretend_connector_session();
 
@@ -109,7 +109,7 @@ select is(pg_temp.keep('list_pipeline_columns', public.agent_list_pipeline_colum
   'list_pipeline_columns works on a read-only connection');
 select is((select array_agg(x ->> 'id' order by n)
              from jsonb_array_elements(public.agent_list_pipeline_columns() -> 'columns') with ordinality t (x, n)),
-  array['not_contacted', 'contact', 'p3s-pre', 'first_meeting', 'first_plan', 'referral_source', 'not_interested', 'do_not_contact'],
+  array['not_contacted', 'contact', 'p3s-pre', 'first_meeting', 'first_plan', 'not_now', 'referral_source', 'not_interested', 'do_not_contact'],
   'returns board columns in order with inherited steps, excluding registered and post-registered steps');
 select is((select x ->> 'name' from jsonb_array_elements(public.agent_list_pipeline_columns() -> 'columns') x where x ->> 'id' = 'first_meeting'),
   'Coffee chat', 'applies effective stage names from upline');
@@ -119,8 +119,8 @@ select is((public.agent_list_pipeline_columns('p3p1') -> 'owner' ->> 'id'), 'p3a
   'passing a prospect uses their sponsor''s board');
 select is((public.agent_list_pipeline_columns('p3b1') -> 'owner' ->> 'id'), 'p3b1',
   'passing a visible team member uses their board');
-select is(public.agent_list_pipeline_columns('p3c1') ->> 'error', 'Customers are not on the recruiting board.',
-  'refuses a customer id');
+select is((public.agent_list_pipeline_columns('p3c1') -> 'owner' ->> 'id'), 'p3a',
+  'passing a customer contact uses their owner''s board');
 select is(public.agent_list_pipeline_columns('p3x') ->> 'error', 'No such person among the people you can see.',
   'refuses an invisible person');
 select is(public.agent_list_pipeline_columns('no-such') ->> 'error', 'No such person among the people you can see.',
@@ -170,18 +170,23 @@ select ok(public.agent_move_pipeline_card('p3p1', 'p3s-post') ->> 'error' like '
 select is(pg_temp.q($$select biz_class || ':' || coalesce(business_start_date::text, 'null') from public.people where id = 'p3p1'$$),
   'prospect:null', 'prospect stays prospect with no business_start_date');
 
--- Refuses registered people, customers, off-board cards, other-line columns, invisible prospects
-select ok(public.agent_move_pipeline_card('p3b1', 'p3s-post') ->> 'error' like '%Only prospects%',
+-- Refuses registered people, off-board cards, other-line columns, invisible contacts
+select ok(public.agent_move_pipeline_card('p3b1', 'p3s-post') ->> 'error' like '%Only contacts%',
   'refuses moving a registered person');
-select ok(public.agent_move_pipeline_card('p3c1', 'contact') ->> 'error' like '%Only prospects%',
-  'refuses moving a customer');
+select is(public.agent_move_pipeline_card('p3c1', 'contact') -> 'column' ->> 'id', 'contact',
+  'a customer contact can also move on the recruiting board');
+-- Clean up temporary recruiting card so p3c1 stays a pure customer for privacy tests below.
+select pg_temp.as_postgres();
+delete from public.pipeline_cards where person_id = 'p3c1';
+delete from public.pipeline_moves where person_id = 'p3c1';
+select pg_temp.as_connector(2, 2);
 select ok(public.agent_move_pipeline_card('p3p2', 'first_meeting') ->> 'error' like '%off the board%',
   'refuses moving an off-board card');
 select ok(public.agent_move_pipeline_card('p3p1', 'p3s-x') ->> 'error' like '%not on this board%',
   'refuses a column from another sponsor line');
-select ok(public.agent_move_pipeline_card('p3p3', 'first_meeting') ->> 'error' like '%No such prospect%',
-  'refuses an invisible prospect');
-select ok(public.agent_move_pipeline_card('no-such', 'first_meeting') ->> 'error' like '%No such prospect%',
+select ok(public.agent_move_pipeline_card('p3p3', 'first_meeting') ->> 'error' like '%No such contact%',
+  'refuses an invisible contact');
+select ok(public.agent_move_pipeline_card('no-such', 'first_meeting') ->> 'error' like '%No such contact%',
   'same refusal for non-existent id');
 select is(pg_temp.q($$select new_values ->> 'name' from public.agent_audit where tool = 'move_pipeline_card' and result = 'moved to first_plan' limit 1$$),
   'Pat Prospect', 'audit row carries the prospect name');
@@ -214,7 +219,7 @@ select ok(public.agent_add_customer('Valid', null, null, null, repeat('n', 4001)
 select is(pg_temp.keep('add_customer', public.agent_add_customer('  Dana Buyer ', ' 555-9999 ', 'dana@p3b.test', 'Plano, TX', 'Referred by Pat')) ->> 'full_name',
   'Dana Buyer', 'add_customer trims and stores full_name');
 select is(pg_temp.q($$select biz_class || ':' || coalesce(owner_id, '') || ':' || coalesce(sponsor_id, 'null') from public.people where name = 'Dana Buyer'$$),
-  'customer:p3a:null', 'stored as customer owned by caller with no sponsor');
+  'customer:p3a:p3a', 'stored as customer owned and sponsored by caller');
 select is(pg_temp.q($$select new_values ->> 'name' from public.agent_audit where tool = 'add_customer' and result like 'created %' limit 1$$),
   'Dana Buyer', 'audit row carries customer name');
 
@@ -247,7 +252,9 @@ select is(public.agent_update_customer('p3c2', '{"notes": "nope"}'::jsonb) ->> '
 select is(public.agent_update_customer('no-such', '{"notes": "nope"}'::jsonb) ->> 'error', 'No such customer among your customers. Nothing was changed.',
   'same refusal for non-existent id');
 
--- Even the team leader cannot see or update Alex's customer
+-- When Alex marks contacts private, even the team leader cannot see or update Alex's customer
+select pg_temp.as_postgres();
+insert into public.upline_privacy (workspace_id, person_id, contacts_access) values ('p3b', 'p3a', 'private');
 select pg_temp.as_connector(1, 1);
 select is(public.agent_update_customer('p3c1', '{"notes": "leader nope"}'::jsonb) ->> 'error', 'No such customer among your customers. Nothing was changed.',
   'leader cannot update downline''s private customer');
