@@ -67,6 +67,7 @@ import {
   type BoardDef,
   type BoardKind,
   type ConversionTargets,
+  type CustomerConversionTargets,
   type MoveRevisitOptions,
   type PipelineCard,
   type PipelineColumn,
@@ -75,6 +76,7 @@ import {
   type RecruitingBand,
   type RecruitingStepBand,
   type StepHide,
+  type StepTargets,
 } from "./types";
 
 const now = () => new Date().toISOString();
@@ -731,6 +733,8 @@ function patchSetting(patch: {
   personalMg1Goal?: number | null;
   personalCustomerMeetingGoal?: number | null;
   targets?: ConversionTargets | null;
+  customerTargets?: CustomerConversionTargets | null;
+  stepTargets?: StepTargets | null;
   checkIns?: CheckInMonths | null;
 }) {
   const me = actor();
@@ -744,6 +748,8 @@ function patchSetting(patch: {
       personalMg1Goal: prev?.personalMg1Goal ?? null,
       personalCustomerMeetingGoal: prev?.personalCustomerMeetingGoal ?? null,
       targets: prev?.targets ?? null,
+      customerTargets: prev?.customerTargets ?? null,
+      stepTargets: prev?.stepTargets ?? null,
       checkIns: prev?.checkIns ?? null,
       ...patch,
       updatedAt: now(),
@@ -793,10 +799,43 @@ export function setPipelineGoal(
   return kind === "personal" ? setPersonalRecruitingGoal(goal) : setTeamGoal(goal);
 }
 
-/** Your team's conversion targets (null: use your upline's). */
+/** Your team's recruiting conversion targets (null: use your upline's). */
 export function setConversionTargets(targets: ConversionTargets | null): boolean {
   if (targets && !Object.values(targets).every(validTarget)) return false;
   return patchSetting({ targets });
+}
+
+/** Your team's customer pipeline conversion targets (null: use your upline's). */
+export function setCustomerConversionTargets(targets: CustomerConversionTargets | null): boolean {
+  if (targets && !Object.values(targets).every(validTarget)) return false;
+  return patchSetting({ customerTargets: targets });
+}
+
+/** Set or clear a per-step conversion target override (1..100, or null to revert to auto/inherited). */
+export function setStepConversionTarget(columnId: string, target: number | null): boolean {
+  const me = actor();
+  if (!me || !columnId.trim()) return false;
+  if (target !== null && !validTarget(target)) return false;
+  const prev = pipeline().settings.find((x) => x.personId === me)?.stepTargets ?? null;
+  const next: StepTargets = prev ? { ...prev } : {};
+  if (target === null) {
+    delete next[columnId];
+  } else {
+    next[columnId] = target;
+  }
+  return patchSetting({ stepTargets: Object.keys(next).length > 0 ? next : null });
+}
+
+/** Clear your own custom per-step conversion targets (optionally limited to specific column ids). */
+export function resetStepConversionTargets(columnIds?: readonly string[]): boolean {
+  const me = actor();
+  if (!me) return false;
+  const prev = pipeline().settings.find((x) => x.personId === me)?.stepTargets ?? null;
+  if (!prev) return true;
+  if (!columnIds) return patchSetting({ stepTargets: null });
+  const next: StepTargets = { ...prev };
+  for (const id of columnIds) delete next[id];
+  return patchSetting({ stepTargets: Object.keys(next).length > 0 ? next : null });
 }
 
 /**

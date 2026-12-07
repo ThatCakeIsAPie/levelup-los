@@ -191,6 +191,16 @@ export interface ConversionTargets {
   planToRegistered: number;
 }
 
+/** Customer pipeline milestone-to-milestone conversion targets, whole percents. */
+export interface CustomerConversionTargets {
+  contactToMeeting: number;
+  meetingToSale: number;
+  saleToDitto: number;
+}
+
+/** Per-step conversion target overrides (keyed by column/step id, whole percents 1..100). */
+export type StepTargets = Record<string, number>;
+
 /**
  * `pipeline_team_settings`: a person's goals and prospect check-in intervals
  * for their team (null = inherit from the nearest upline who set them).
@@ -204,6 +214,10 @@ export interface TeamSetting {
   /** Own-only personal monthly customer meetings goal (never inherited). */
   personalCustomerMeetingGoal?: number | null;
   targets: ConversionTargets | null;
+  /** Customer pipeline milestone conversion targets (null = inherit from upline). */
+  customerTargets?: CustomerConversionTargets | null;
+  /** Optional per-step conversion target overrides (merged down sponsor chain). */
+  stepTargets?: StepTargets | null;
   /** The four check-in intervals, all set or all null (never mixed). Rows saved before they existed have none. */
   checkIns?: CheckInMonths | null;
   updatedAt: string;
@@ -248,6 +262,11 @@ export const DEFAULT_TARGETS: ConversionTargets = {
   contactToMeeting: 30,
   meetingToPlan: 45,
   planToRegistered: 30,
+};
+export const DEFAULT_CUSTOMER_TARGETS: CustomerConversionTargets = {
+  contactToMeeting: 40,
+  meetingToSale: 50,
+  saleToDitto: 40,
 };
 /** Days without movement or contact before a card is flagged. */
 export const STALE_DAYS = 14;

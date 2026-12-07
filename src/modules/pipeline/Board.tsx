@@ -30,7 +30,7 @@ import {
   type RegisteredCard,
 } from "@/data";
 import { CardSheet } from "./CardSheet";
-import type { ColumnConversion, ConversionOutlineTone, StepConversion } from "./stepConversions";
+import { conversionGlowStyle, type ColumnConversion, type StepConversion } from "./stepConversions";
 import { useMoveCard } from "./useMoveCard";
 import { useBoardDrag, type DragInfo } from "./useBoardDrag";
 import { CardReferralLines } from "./Referrals";
@@ -242,10 +242,10 @@ export function BoardView({
       {desktop ? (
         <div
           ref={scroller}
-          className="glass-scrollbar min-w-0 w-full overflow-x-auto pb-2"
+          className="glass-scrollbar min-w-0 w-full overflow-x-auto px-1 pb-3 pt-1"
           aria-label={label}
         >
-          <div className="flex w-max items-start gap-3.5">
+          <div className="flex w-max items-start gap-4">
             {shown.bands.map((band) => (
               <DesktopBand
                 key={band.milestone}
@@ -265,7 +265,7 @@ export function BoardView({
         <div className="flex min-w-0 flex-col gap-2">
           {stepConversions && stepConversions.length > 0 ? (
             <div
-              className="flex flex-wrap items-center justify-center gap-1.5"
+              className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1"
               aria-label="Step conversions"
             >
               {stepConversions.map((step) => (
@@ -284,7 +284,7 @@ export function BoardView({
           <div
             ref={scroller}
             aria-label={label}
-            className="-mx-4 flex min-w-0 snap-x snap-mandatory scroll-px-4 items-start gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-4 flex min-w-0 snap-x snap-mandatory scroll-px-4 items-start gap-2.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {shown.bands.flatMap((band) =>
               band.columns.map((col) => (
@@ -317,20 +317,9 @@ export function BoardView({
 }
 
 /**
- * Conversion outline styling against ideal target:
- *  - ideal (at or above target): no outline
- *  - warn  (below ideal, above half ideal): light orange outline
- *  - bad   (at or below half ideal): red outline
- *  - none  (no sample / no target): subtle neutral
+ * Clickable milestone conversion percentage centered right above each milestone band (F11).
+ * Borderless text — the glowing outline wraps the whole milestone section itself.
  */
-const CONVERSION_TONE_CLASS: Record<ConversionOutlineTone, string> = {
-  ideal: "border border-transparent bg-surface-2/80 text-foreground hover:bg-surface-2",
-  warn: "border-2 border-warn bg-warn-soft/25 text-warn-ink hover:bg-warn-soft/40",
-  bad: "border-2 border-bad bg-bad-soft/20 text-bad hover:bg-bad-soft/35",
-  none: "border border-transparent bg-surface-2/60 text-muted-foreground hover:bg-surface-2",
-};
-
-/** Clickable milestone conversion badge shown on each milestone category header (F11). */
 function MilestoneConversionBadge({
   step,
   compact = false,
@@ -341,20 +330,23 @@ function MilestoneConversionBadge({
   onClick: () => void;
 }) {
   const idealSuffix = step.ideal != null ? ` · Ideal ${step.ideal}%` : "";
+  const tinted = step.severity > 0;
   return (
     <button
       type="button"
       onClick={onClick}
       data-conversion-tone={step.tone}
+      data-conversion-severity={step.severity}
       aria-label={`${step.fromLabel} to ${step.toLabel} conversion: ${step.display}`}
       title={`${step.fromLabel} → ${step.toLabel}: ${step.display} (${step.toCount}/${step.fromCount})${idealSuffix}`}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-        CONVERSION_TONE_CLASS[step.tone],
+        "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[12px] font-bold tabular-nums tracking-tight transition-opacity hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+        tinted ? "conversion-pct-tinted" : "text-muted-foreground hover:text-foreground",
       )}
+      style={tinted ? conversionGlowStyle(step.severity) : undefined}
     >
       {compact ? (
-        <span className="max-w-[116px] truncate text-[10.5px] font-normal text-muted-foreground">
+        <span className="max-w-[116px] truncate text-[11px] font-normal text-muted-foreground">
           {step.toLabel}
         </span>
       ) : null}
@@ -363,17 +355,23 @@ function MilestoneConversionBadge({
   );
 }
 
-/** Previous-column conversion percentage shown directly above each progress column. */
+/**
+ * Previous-column conversion percentage centered directly above each progress column.
+ * Borderless text — the glowing outline wraps the column box itself.
+ */
 function ColumnConversionBadge({ conv }: { conv: ColumnConversion }) {
   const idealSuffix = conv.ideal != null ? ` · Ideal ${conv.ideal}%` : "";
+  const tinted = conv.severity > 0;
   return (
     <span
       data-column-conversion={conv.columnId}
       data-conversion-tone={conv.tone}
+      data-conversion-severity={conv.severity}
       title={`${conv.fromLabel} → ${conv.toLabel}: ${conv.display} (${conv.toCount}/${conv.fromCount})${idealSuffix}`}
+      style={tinted ? conversionGlowStyle(conv.severity) : undefined}
       className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold tabular-nums",
-        CONVERSION_TONE_CLASS[conv.tone],
+        "inline-flex h-5 shrink-0 items-center px-1 text-[11.5px] font-bold tabular-nums tracking-tight",
+        tinted ? "conversion-pct-tinted" : "text-muted-foreground",
       )}
     >
       {conv.display}
@@ -485,18 +483,23 @@ function DesktopBand({
     ? registered.cards.filter((r) => ctx.isMine(r.ownerId)).length
     : band.columns.reduce((n, c) => n + c.cards.filter((x) => ctx.isMine(x.ownerId)).length, 0);
   const showColRates = band.columns.some((c) => columnConversions?.has(c.column.id));
+  const bandGlow = !!milestoneConversion && milestoneConversion.severity > 0;
   return (
     <section className="grid gap-2" aria-label={`${bandLabel(ctx.def, m)} band`}>
-      <header className="flex min-h-6 items-center gap-2 px-0.5 text-[12.5px]">
-        <BandBadge def={ctx.def} band={m} />
-        <b>{bandLabel(ctx.def, m)}</b>
+      <header className="grid min-h-6 grid-cols-[1fr_auto_1fr] items-center gap-2 px-0.5 text-[12.5px]">
+        <div className="flex min-w-0 items-center gap-2">
+          <BandBadge def={ctx.def} band={m} />
+          <b className="truncate">{bandLabel(ctx.def, m)}</b>
+        </div>
         {milestoneConversion ? (
           <MilestoneConversionBadge
             step={milestoneConversion}
             onClick={() => onClickConversion?.(milestoneConversion.key)}
           />
-        ) : null}
-        <span className="text-[11.5px] text-muted-foreground">
+        ) : (
+          <span aria-hidden="true" />
+        )}
+        <span className="justify-self-end truncate text-[11.5px] text-muted-foreground">
           {regList
             ? `${band.count} ${isThisMonth ? "this month" : `in ${monthName(month, "short")}`}`
             : kind === "milestone"
@@ -506,9 +509,15 @@ function DesktopBand({
         </span>
       </header>
       <div
+        data-band-conversion-tone={milestoneConversion?.tone}
+        data-band-conversion-severity={milestoneConversion?.severity}
+        style={bandGlow ? conversionGlowStyle(milestoneConversion.severity) : undefined}
         className={cn(
-          "flex items-start gap-2 rounded-2xl p-2",
-          kind === "outcome" ? "border border-dashed border-line" : "bg-surface-2",
+          "flex items-start gap-2.5 rounded-2xl p-2.5 transition-[border-color,box-shadow]",
+          kind === "outcome"
+            ? "border border-dashed border-line"
+            : "border-[1.5px] border-transparent bg-surface-2",
+          bandGlow && "conversion-glow-band",
         )}
       >
         {band.columns.map((col) => {
@@ -516,7 +525,7 @@ function DesktopBand({
           return (
             <div key={col.column.id} className="flex flex-col gap-1.5">
               {showColRates ? (
-                <div className="flex h-6 items-center justify-center">
+                <div className="flex h-5 items-center justify-center">
                   {colConv ? <ColumnConversionBadge conv={colConv} /> : null}
                 </div>
               ) : null}
@@ -525,6 +534,7 @@ function DesktopBand({
                 month={month}
                 isThisMonth={isThisMonth}
                 registered={registered}
+                conversion={colConv}
                 ctx={ctx}
               />
             </div>
@@ -618,12 +628,14 @@ function DesktopColumn({
   month,
   isThisMonth,
   registered,
+  conversion,
   ctx,
 }: {
   col: BoardColumn<string>;
   month: string;
   isThisMonth: boolean;
   registered: PipelineBoard<string>["registered"];
+  conversion?: ColumnConversion;
   ctx: CardCtx;
 }) {
   const [all, setAll] = useState(false);
@@ -635,14 +647,20 @@ function DesktopColumn({
   const shown = all ? list : list.slice(0, SHOW);
   const earlier = col.earlier ?? 0;
   const count = isReg ? registered.total : list.length;
+  const colGlow = !!conversion && conversion.severity > 0;
   return (
     <div
       data-drop-column={c.id}
       data-refused={refused || undefined}
+      data-col-conversion-tone={conversion?.tone}
+      data-col-conversion-severity={conversion?.severity}
       aria-label={`${c.label}, ${count}${earlier ? `, ${earlier} earlier` : ""}`}
+      style={colGlow ? conversionGlowStyle(conversion.severity) : undefined}
       className={cn(
-        "glass glass-flat grid w-[186px] grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-card bg-app p-2.5 transition-[box-shadow,opacity]",
-        c.kind === "milestone" && "shadow-[inset_0_3px_0_var(--color-stage-ibo)]",
+        "glass glass-flat grid w-[186px] grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-card border-[1.5px] border-transparent bg-app p-2.5 transition-[border-color,box-shadow,opacity]",
+        c.kind === "milestone" && !colGlow && "shadow-[inset_0_3px_0_var(--color-stage-ibo)]",
+        colGlow &&
+          (c.kind === "milestone" ? "conversion-glow-col-milestone" : "conversion-glow-col"),
         over && "ring-2 ring-ring",
         refused && "opacity-50",
       )}
@@ -922,112 +940,123 @@ function PhoneColumn({
   const earlier = col.earlier ?? 0;
   const count = isReg ? registered.total : col.cards.length;
   const yours = (isReg ? registered.cards : col.cards).filter((x) => ctx.isMine(x.ownerId)).length;
+  const colGlow = !!columnConversion && columnConversion.severity > 0;
   return (
-    <section
-      data-drop-column={c.id}
-      data-refused={refused || undefined}
-      aria-label={`${c.label}, ${count}${earlier ? `, ${earlier} earlier` : ""}`}
-      className={cn(
-        "glass glass-flat grid w-[84%] flex-none snap-start grid-cols-[minmax(0,1fr)] content-start rounded-xl border border-line bg-surface px-3 py-2.5",
-        over && "ring-2 ring-ring",
-        refused && "opacity-50",
+    <div className="flex w-[84%] flex-none snap-start flex-col gap-1">
+      {columnConversion ? (
+        <div className="flex h-5 items-center justify-center">
+          <ColumnConversionBadge conv={columnConversion} />
+        </div>
+      ) : (
+        <div className="h-5" aria-hidden="true" />
       )}
-    >
-      <div className="flex items-center justify-between gap-2">
+      <section
+        data-drop-column={c.id}
+        data-refused={refused || undefined}
+        data-col-conversion-tone={columnConversion?.tone}
+        data-col-conversion-severity={columnConversion?.severity}
+        aria-label={`${c.label}, ${count}${earlier ? `, ${earlier} earlier` : ""}`}
+        style={colGlow ? conversionGlowStyle(columnConversion.severity) : undefined}
+        className={cn(
+          "glass glass-flat grid w-full grid-cols-[minmax(0,1fr)] content-start rounded-xl border border-line bg-surface px-3 py-2.5 transition-[border-color,box-shadow]",
+          colGlow && "border-[1.5px] conversion-glow-col",
+          over && "ring-2 ring-ring",
+          refused && "opacity-50",
+        )}
+      >
         <span className="text-[10px] font-extrabold uppercase tracking-[.08em] text-faint">
           {bandLabel(ctx.def, band)}
         </span>
-        {columnConversion ? <ColumnConversionBadge conv={columnConversion} /> : null}
-      </div>
-      <div className="flex items-center gap-1.5 pb-1 pt-0.5 text-sm">
-        {c.kind === "milestone" && (
-          <Flag className="size-3.5 shrink-0 text-amber-strong" aria-label="Milestone" />
-        )}
-        <b className="truncate">{c.label}</b>
-        <div className="ml-auto flex items-center gap-1">
-          {!ctx.readOnly &&
-          ctx.onAddCard &&
-          c.id !== "revisit" &&
-          (c.id !== "registered" || c.kind === "step") ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                ctx.onAddCard?.({ id: c.id, label: c.label });
-              }}
-              aria-label={`Add contact: ${c.label}`}
-              title={`Add contact: ${c.label}`}
-              className="grid size-6 place-items-center rounded-md border border-line bg-surface text-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
-          <span
-            className={cn(
-              "rounded-full px-2 text-xs font-extrabold leading-5 tabular-nums",
-              isWon(ctx.def, c) ? "bg-good-soft text-good" : "bg-surface-2",
-            )}
-          >
-            {count}
-          </span>
-        </div>
-      </div>
-      <div className="pb-1.5 text-[11px] text-muted-foreground">
-        {c.kind === "step"
-          ? stepBy(c)
-          : c.kind === "fixed"
-            ? c.hint
-            : col.reached !== null
-              ? reachedText(c.band, col.reached, month, isThisMonth)
-              : ""}
-        {col.earlier !== undefined && " · this month"}
-        {ctx.markMine && <YoursCount n={yours} />}
-      </div>
-      {isReg ? (
-        registered.cards.map((r) => (
-          <button
-            key={r.personId}
-            type="button"
-            onClick={() => navigate({ to: "/people/$id", params: { id: r.personId } })}
-            className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 border-t border-line py-2.5 text-left text-[12.5px] first-of-type:border-t-0"
-          >
-            <PersonAvatar name={r.name} stage="apprentice" />
-            <span className="min-w-0">
-              <b className="block truncate">
-                <Sensitive kind="name">{r.name}</Sensitive>
-              </b>
-              <span className="text-[11px] text-muted-foreground">
-                <Whose
-                  ownerName={ctx.markMine || r.ownerId !== ctx.me ? r.ownerName : ""}
-                  mine={ctx.isMine(r.ownerId)}
-                >
-                  {bandLabel(ctx.def, "registered")} {shortDate(r.day)}
-                </Whose>
-              </span>
-            </span>
-          </button>
-        ))
-      ) : (
-        <>
-          {col.cards.map((card) => (
-            <PhoneRow key={card.personId} card={card} ctx={ctx} />
-          ))}
-          {col.cards.length === 0 && (
-            <p className="py-4 text-center text-[12px] text-faint">
-              {ctx.drag && !refused ? "Drop here" : "Nobody here"}
-            </p>
+        <div className="flex items-center gap-1.5 pb-1 pt-0.5 text-sm">
+          {c.kind === "milestone" && (
+            <Flag className="size-3.5 shrink-0 text-amber-strong" aria-label="Milestone" />
           )}
-        </>
-      )}
-      {earlier > 0 && (
-        <p className="pt-1 text-[11px] text-muted-foreground">+{earlier} from earlier months</p>
-      )}
-      {isReg && registered.total > registered.cards.length && (
-        <p className="pt-1 text-[11px] text-muted-foreground">
-          +{registered.total - registered.cards.length} no longer on your list
-        </p>
-      )}
-    </section>
+          <b className="truncate">{c.label}</b>
+          <div className="ml-auto flex items-center gap-1">
+            {!ctx.readOnly &&
+            ctx.onAddCard &&
+            c.id !== "revisit" &&
+            (c.id !== "registered" || c.kind === "step") ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  ctx.onAddCard?.({ id: c.id, label: c.label });
+                }}
+                aria-label={`Add contact: ${c.label}`}
+                title={`Add contact: ${c.label}`}
+                className="grid size-6 place-items-center rounded-md border border-line bg-surface text-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+            <span
+              className={cn(
+                "rounded-full px-2 text-xs font-extrabold leading-5 tabular-nums",
+                isWon(ctx.def, c) ? "bg-good-soft text-good" : "bg-surface-2",
+              )}
+            >
+              {count}
+            </span>
+          </div>
+        </div>
+        <div className="pb-1.5 text-[11px] text-muted-foreground">
+          {c.kind === "step"
+            ? stepBy(c)
+            : c.kind === "fixed"
+              ? c.hint
+              : col.reached !== null
+                ? reachedText(c.band, col.reached, month, isThisMonth)
+                : ""}
+          {col.earlier !== undefined && " · this month"}
+          {ctx.markMine && <YoursCount n={yours} />}
+        </div>
+        {isReg ? (
+          registered.cards.map((r) => (
+            <button
+              key={r.personId}
+              type="button"
+              onClick={() => navigate({ to: "/people/$id", params: { id: r.personId } })}
+              className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 border-t border-line py-2.5 text-left text-[12.5px] first-of-type:border-t-0"
+            >
+              <PersonAvatar name={r.name} stage="apprentice" />
+              <span className="min-w-0">
+                <b className="block truncate">
+                  <Sensitive kind="name">{r.name}</Sensitive>
+                </b>
+                <span className="text-[11px] text-muted-foreground">
+                  <Whose
+                    ownerName={ctx.markMine || r.ownerId !== ctx.me ? r.ownerName : ""}
+                    mine={ctx.isMine(r.ownerId)}
+                  >
+                    {bandLabel(ctx.def, "registered")} {shortDate(r.day)}
+                  </Whose>
+                </span>
+              </span>
+            </button>
+          ))
+        ) : (
+          <>
+            {col.cards.map((card) => (
+              <PhoneRow key={card.personId} card={card} ctx={ctx} />
+            ))}
+            {col.cards.length === 0 && (
+              <p className="py-4 text-center text-[12px] text-faint">
+                {ctx.drag && !refused ? "Drop here" : "Nobody here"}
+              </p>
+            )}
+          </>
+        )}
+        {earlier > 0 && (
+          <p className="pt-1 text-[11px] text-muted-foreground">+{earlier} from earlier months</p>
+        )}
+        {isReg && registered.total > registered.cards.length && (
+          <p className="pt-1 text-[11px] text-muted-foreground">
+            +{registered.total - registered.cards.length} no longer on your list
+          </p>
+        )}
+      </section>
+    </div>
   );
 }
 

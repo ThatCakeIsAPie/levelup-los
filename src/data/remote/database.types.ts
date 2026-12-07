@@ -4298,7 +4298,11 @@ export type Database = {
           person_id: string;
           personal_customer_meeting_goal: number | null;
           personal_mg1_goal: number | null;
+          step_targets: Json | null;
           target_contact_to_meeting: number | null;
+          target_customer_contact_to_meeting: number | null;
+          target_customer_meeting_to_sale: number | null;
+          target_customer_sale_to_ditto: number | null;
           target_meeting_to_plan: number | null;
           target_plan_to_registered: number | null;
           updated_at: string;
@@ -4315,7 +4319,11 @@ export type Database = {
           person_id?: string;
           personal_customer_meeting_goal?: number | null;
           personal_mg1_goal?: number | null;
+          step_targets?: Json | null;
           target_contact_to_meeting?: number | null;
+          target_customer_contact_to_meeting?: number | null;
+          target_customer_meeting_to_sale?: number | null;
+          target_customer_sale_to_ditto?: number | null;
           target_meeting_to_plan?: number | null;
           target_plan_to_registered?: number | null;
           updated_at?: string;
@@ -4331,7 +4339,11 @@ export type Database = {
           person_id?: string;
           personal_customer_meeting_goal?: number | null;
           personal_mg1_goal?: number | null;
+          step_targets?: Json | null;
           target_contact_to_meeting?: number | null;
+          target_customer_contact_to_meeting?: number | null;
+          target_customer_meeting_to_sale?: number | null;
+          target_customer_sale_to_ditto?: number | null;
           target_meeting_to_plan?: number | null;
           target_plan_to_registered?: number | null;
           updated_at?: string;

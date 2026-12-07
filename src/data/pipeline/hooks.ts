@@ -72,6 +72,7 @@ import {
   STEP_BANDS,
   type BoardKind,
   type ConversionTargets,
+  type CustomerConversionTargets,
   type PipelineCard,
   type PipelineColumn,
   type PipelineMove,
@@ -79,6 +80,7 @@ import {
   type RecruitingBand,
   type StatRequest,
   type StatShare,
+  type StepTargets,
   type RecruitingStepBand,
 } from "./types";
 import { columnsFor, isRegisteredPerson } from "./rules";
@@ -693,6 +695,11 @@ export interface TeamSettingsView {
   targets: ConversionTargets;
   targetsFrom: string | null;
   targetsFromId: string | null;
+  customerTargets: CustomerConversionTargets;
+  customerTargetsFrom: string | null;
+  customerTargetsFromId: string | null;
+  stepTargets: StepTargets;
+  ownStepTargets: StepTargets;
   /** The viewer's own team: they may change it. */
   canEdit: boolean;
   /** What the viewer would inherit if they cleared their own values. */
@@ -700,8 +707,12 @@ export interface TeamSettingsView {
     mg1Goal: number;
     customerMeetingGoal: number;
     targets: ConversionTargets;
+    customerTargets: CustomerConversionTargets;
+    stepTargets: StepTargets;
     from: string | null;
     customerFrom: string | null;
+    targetsFrom: string | null;
+    customerTargetsFrom: string | null;
   };
 }
 
@@ -730,13 +741,22 @@ export function useTeamSettings(scope: PipelineScope): TeamSettingsView | null {
       targets: eff.targets,
       targetsFrom: eff.targetsFrom ? name(eff.targetsFrom) : null,
       targetsFromId: eff.targetsFrom,
+      customerTargets: eff.customerTargets,
+      customerTargetsFrom: eff.customerTargetsFrom ? name(eff.customerTargetsFrom) : null,
+      customerTargetsFromId: eff.customerTargetsFrom,
+      stepTargets: eff.stepTargets,
+      ownStepTargets: eff.ownStepTargets,
       canEdit: opt.leaderId === viewer.personId && viewer.role !== "candidate",
       inherited: {
         mg1Goal: up.mg1Goal,
         customerMeetingGoal: up.customerMeetingGoal,
         targets: up.targets,
+        customerTargets: up.customerTargets,
+        stepTargets: up.stepTargets,
         from: up.goalFrom ? name(up.goalFrom) : null,
         customerFrom: up.customerGoalFrom ? name(up.customerGoalFrom) : null,
+        targetsFrom: up.targetsFrom ? name(up.targetsFrom) : null,
+        customerTargetsFrom: up.customerTargetsFrom ? name(up.customerTargetsFrom) : null,
       },
     };
   }, [opt, people, settings, viewer, name, uplines]);

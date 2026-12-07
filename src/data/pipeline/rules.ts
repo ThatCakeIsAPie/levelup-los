@@ -10,6 +10,7 @@ import { downlineIds, type Viewer } from "../access";
 import { defaultStageNames, type StageNames } from "../stageNames/names";
 import {
   DEFAULT_CUSTOMER_MEETING_GOAL,
+  DEFAULT_CUSTOMER_TARGETS,
   DEFAULT_MG1_GOAL,
   DO_NOT_CONTACT,
   DEFAULT_TARGETS,
@@ -28,6 +29,7 @@ import {
   TRANSITIONS,
   type BoardDef,
   type ConversionTargets,
+  type CustomerConversionTargets,
   type MilestoneCode,
   type MoveRevisitOptions,
   type PipelineCard,
@@ -42,6 +44,7 @@ import {
   type StatShare,
   type StepBand,
   type StepHide,
+  type StepTargets,
   type TeamSetting,
   type TransitionKey,
 } from "./types";
@@ -1121,6 +1124,12 @@ export interface EffectiveSettings {
   personalCustomerMeetingGoal: number | null;
   targets: ConversionTargets;
   targetsFrom: string | null;
+  customerTargets: CustomerConversionTargets;
+  customerTargetsFrom: string | null;
+  /** Per-step target overrides merged down the sponsor chain (person's own wins over upline). */
+  stepTargets: StepTargets;
+  /** Only this person's own per-step target overrides. */
+  ownStepTargets: StepTargets;
   /** The four prospect check-in intervals, taken whole from one person. */
   checkIns: CheckInMonths;
   checkInsFrom: string | null;
@@ -1135,8 +1144,19 @@ export function effectiveSettings(chain: string[], settings: TeamSetting[]): Eff
   let customerGoalFrom: string | null = null;
   let targets = DEFAULT_TARGETS;
   let targetsFrom: string | null = null;
+  let customerTargets = DEFAULT_CUSTOMER_TARGETS;
+  let customerTargetsFrom: string | null = null;
   let checkIns = DEFAULT_CHECK_IN_MONTHS;
   let checkInsFrom: string | null = null;
+  const stepTargets: StepTargets = {};
+  for (let i = 0; i < chain.length; i++) {
+    const s = byId.get(chain[i]);
+    if (s?.stepTargets) {
+      for (const [k, v] of Object.entries(s.stepTargets)) {
+        if (validTarget(v)) stepTargets[k] = v;
+      }
+    }
+  }
   for (let i = chain.length - 1; i >= 0; i--) {
     const s = byId.get(chain[i]);
     if (!s) continue;
@@ -1152,12 +1172,22 @@ export function effectiveSettings(chain: string[], settings: TeamSetting[]): Eff
       targets = s.targets;
       targetsFrom = s.personId;
     }
+    if (customerTargetsFrom === null && s.customerTargets != null) {
+      customerTargets = s.customerTargets;
+      customerTargetsFrom = s.personId;
+    }
     if (checkInsFrom === null && s.checkIns) {
       checkIns = s.checkIns;
       checkInsFrom = s.personId;
     }
   }
   const own = chain.length ? byId.get(chain[chain.length - 1]) : undefined;
+  const ownStepTargets: StepTargets = {};
+  if (own?.stepTargets) {
+    for (const [k, v] of Object.entries(own.stepTargets)) {
+      if (validTarget(v)) ownStepTargets[k] = v;
+    }
+  }
   return {
     mg1Goal,
     goalFrom,
@@ -1167,6 +1197,10 @@ export function effectiveSettings(chain: string[], settings: TeamSetting[]): Eff
     personalCustomerMeetingGoal: own?.personalCustomerMeetingGoal ?? null,
     targets,
     targetsFrom,
+    customerTargets,
+    customerTargetsFrom,
+    stepTargets,
+    ownStepTargets,
     checkIns,
     checkInsFrom,
   };

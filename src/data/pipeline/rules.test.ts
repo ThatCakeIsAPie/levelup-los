@@ -42,6 +42,7 @@ import {
 import { makeStageNames } from "../stageNames/names";
 import { resolveStageNames } from "../stageNames/rules";
 import {
+  DEFAULT_CUSTOMER_TARGETS,
   DEFAULT_TARGETS,
   RECRUITING_BOARD,
   type PipelineCard,
@@ -819,6 +820,10 @@ describe("team settings and stale cards", () => {
       personalCustomerMeetingGoal: null,
       targets: DEFAULT_TARGETS,
       targetsFrom: null,
+      customerTargets: DEFAULT_CUSTOMER_TARGETS,
+      customerTargetsFrom: null,
+      stepTargets: {},
+      ownStepTargets: {},
       checkIns: { hot: 3, warm: 6, cold: 12, notInterested: 12 },
       checkInsFrom: null,
     });

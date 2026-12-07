@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { MIN_SAMPLE, type PipelineColumn } from "@/data";
 import {
   computeColumnConversions,
+  conversionGlowStyle,
   conversionOutlineTone,
+  conversionSeverity,
   formatConversionRate,
 } from "./stepConversions";
 
@@ -33,7 +35,7 @@ describe("conversionOutlineTone", () => {
     expect(conversionOutlineTone(65, 50)).toBe("ideal");
   });
 
-  it("returns warn (light orange) when below ideal but above half ideal", () => {
+  it("returns warn (yellow -> warm red) when below ideal but above half ideal", () => {
     expect(conversionOutlineTone(40, 50)).toBe("warn");
     expect(conversionOutlineTone(26, 50)).toBe("warn");
   });
@@ -48,6 +50,30 @@ describe("conversionOutlineTone", () => {
     expect(conversionOutlineTone(null, 50)).toBe("none");
     expect(conversionOutlineTone(40, null)).toBe("none");
     expect(conversionOutlineTone(40, 0)).toBe("none");
+  });
+});
+
+describe("conversionSeverity & conversionGlowStyle", () => {
+  it("ramps smoothly from 0 at ideal to 1 at half ideal", () => {
+    expect(conversionSeverity(40, 40)).toBe(0);
+    expect(conversionSeverity(55, 40)).toBe(0);
+    expect(conversionSeverity(36, 40)).toBe(0.2);
+    expect(conversionSeverity(30, 40)).toBe(0.5);
+    expect(conversionSeverity(24, 40)).toBe(0.8);
+    expect(conversionSeverity(20, 40)).toBe(1);
+    expect(conversionSeverity(5, 40)).toBe(1);
+    expect(conversionSeverity(null, 40)).toBe(0);
+  });
+
+  it("produces undefined glow style at 0 and monotonic CSS custom properties above 0", () => {
+    expect(conversionGlowStyle(0)).toBeUndefined();
+    const mild = conversionGlowStyle(0.2) as Record<string, string>;
+    const full = conversionGlowStyle(1) as Record<string, string>;
+    expect(mild["--conv-red"]).toBe("16%");
+    expect(full["--conv-red"]).toBe("100%");
+    expect(parseInt(full["--conv-glow-pct"], 10)).toBeGreaterThan(
+      parseInt(mild["--conv-glow-pct"], 10),
+    );
   });
 });
 
@@ -77,7 +103,7 @@ describe("computeColumnConversions", () => {
     expect(map.has("contact")).toBe(false);
     expect(map.has("not_now")).toBe(false);
 
-    // 2 of 5 -> 40% against 50% ideal => light orange ("warn")
+    // 2 of 5 -> 40% against 50% ideal => warn (severity 0.4)
     expect(map.get("first_meeting")).toMatchObject({
       fromColumnId: "contact",
       fromCount: 5,
@@ -86,24 +112,43 @@ describe("computeColumnConversions", () => {
       display: "40%",
       ideal: 50,
       tone: "warn",
+      severity: 0.4,
     });
 
-    // 2 of 2 -> 100% against sqrt(0.50)=71% hop ideal => "ideal" (no outline)
+    // 2 of 2 -> 100% against sqrt(0.50)=71% hop ideal => "ideal" (no glow)
     expect(map.get("step-book")).toMatchObject({
       fromColumnId: "first_meeting",
       rate: 100,
       display: "100%",
       ideal: 71,
       tone: "ideal",
+      severity: 0,
     });
 
-    // 0 of 2 -> 0% against 71% hop ideal => red ("bad")
+    // 0 of 2 -> 0% against 71% hop ideal => red ("bad", severity 1)
     expect(map.get("first_plan")).toMatchObject({
       fromColumnId: "step-book",
       rate: 0,
       display: "0%",
       ideal: 71,
       tone: "bad",
+      severity: 1,
+    });
+  });
+
+  it("applies custom per-step target overrides when provided", () => {
+    const map = computeColumnConversions(
+      cols,
+      { contact: 10, first_meeting: 8, "step-book": 4, first_plan: 2 },
+      { first_meeting: 50, first_plan: 50 },
+      { "step-book": 50 },
+    );
+    // 4/8 = 50% vs overridden ideal 50% -> ideal (no glow), instead of default 71% -> warn
+    expect(map.get("step-book")).toMatchObject({
+      rate: 50,
+      ideal: 50,
+      tone: "ideal",
+      severity: 0,
     });
   });
 });

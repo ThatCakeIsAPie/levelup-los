@@ -1,33 +1,32 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import {
   CUSTOMER_MILESTONES,
+  DEFAULT_CUSTOMER_TARGETS,
   DEFAULT_TARGETS,
   MILESTONES,
   MIN_SAMPLE,
   useCustomerFunnel,
   usePipelineConversions,
   useStageNames,
+  useTeamSettings,
   type BoardKind,
   type CustomerMilestone,
   type MilestoneCode,
   type PeriodDays,
   type PipelineColumn,
   type PipelineScope,
+  type StepTargets,
 } from "@/data";
 
-export const DEFAULT_CUSTOMER_TARGETS = {
-  contactToMeeting: 40,
-  meetingToSale: 50,
-  saleToDitto: 40,
-} as const;
+export { DEFAULT_CUSTOMER_TARGETS };
 
 export type ConversionOutlineTone = "ideal" | "warn" | "bad" | "none";
 
 /**
  * Grades a conversion rate against its ideal target:
- *  - rate >= ideal             -> "ideal" (no colored outline)
- *  - rate <= ideal / 2         -> "bad"   (red outline)
- *  - ideal / 2 < rate < ideal  -> "warn"  (light orange outline)
+ *  - rate >= ideal             -> "ideal" (no glow)
+ *  - rate <= ideal / 2         -> "bad"   (full red glow)
+ *  - ideal / 2 < rate < ideal  -> "warn"  (smooth yellow -> warm red glow)
  *  - null rate or no target    -> "none"
  */
 export function conversionOutlineTone(
@@ -38,6 +37,42 @@ export function conversionOutlineTone(
   if (rate >= ideal) return "ideal";
   if (rate <= ideal / 2) return "bad";
   return "warn";
+}
+
+/**
+ * Continuous deficit severity in [0, 1] driving the smooth
+ * nothing -> yellow -> warm red -> red gradient glow:
+ *  - 0   at or above ideal target (or missing rate/target)
+ *  - 0..1 ramps smoothly as rate drops from ideal toward ideal / 2
+ *  - 1   at or below half the ideal target
+ */
+export function conversionSeverity(rate: number | null, ideal: number | null): number {
+  if (rate === null || ideal === null || !Number.isFinite(ideal) || ideal <= 0) return 0;
+  if (rate >= ideal) return 0;
+  const raw = (ideal - rate) / (ideal * 0.5);
+  return Math.round(Math.min(1, Math.max(0, raw)) * 100) / 100;
+}
+
+/**
+ * Computes CSS custom properties (no raw colors) for `.conversion-glow-*` and
+ * `.conversion-pct-tinted`. Returns undefined when severity <= 0 (no glow).
+ */
+export function conversionGlowStyle(severity: number): CSSProperties | undefined {
+  if (!Number.isFinite(severity) || severity <= 0) return undefined;
+  const s = Math.min(1, Math.max(0, severity));
+  // Slight ease keeps low-deficit states clearly yellow before shifting through warm red to red.
+  const redPct = Math.round(Math.pow(s, 1.15) * 100);
+  const borderPct = Math.round(42 + s * 56);
+  const ringPct = Math.round(10 + s * 22);
+  const glowPct = Math.round(16 + s * 40);
+  const textPct = Math.round(52 + s * 48);
+  return {
+    "--conv-red": `${redPct}%`,
+    "--conv-border-pct": `${borderPct}%`,
+    "--conv-ring-pct": `${ringPct}%`,
+    "--conv-glow-pct": `${glowPct}%`,
+    "--conv-text-pct": `${textPct}%`,
+  } as CSSProperties;
 }
 
 export interface StepConversion {
@@ -52,6 +87,7 @@ export interface StepConversion {
   display: string;
   ideal: number | null;
   tone: ConversionOutlineTone;
+  severity: number;
 }
 
 export interface ColumnConversion {
@@ -65,6 +101,7 @@ export interface ColumnConversion {
   display: string;
   ideal: number | null;
   tone: ConversionOutlineTone;
+  severity: number;
 }
 
 /**
@@ -83,21 +120,17 @@ export function formatConversionRate(
 }
 
 /**
- * Computes column-to-column conversions for every progress column after the first.
- * Shows the exact rounded percentage whenever the previous column has at least 1
- * person (e.g., 2 of 5 -> 40%), and grades it against the segment's ideal target.
+ * Auto-derived per-column ideal targets from milestone targets:
+ * distributes each milestone target evenly across hops in its segment.
  */
-export function computeColumnConversions(
+export function defaultColumnTargetsForBoard(
   columns: readonly PipelineColumn<string>[],
-  columnCounts: Readonly<Record<string, number>> | null | undefined,
   milestoneTargets: Readonly<Record<string, number>>,
-): Map<string, ColumnConversion> {
-  const out = new Map<string, ColumnConversion>();
-  if (!columnCounts) return out;
+): Map<string, number> {
+  const out = new Map<string, number>();
   const progress = columns.filter((c) => c.kind !== "fixed");
   if (progress.length < 2) return out;
 
-  // Locate milestone indices so multi-step segments distribute the milestone ideal target evenly per hop.
   const milestoneIndices: { idx: number; id: string }[] = [];
   for (let i = 0; i < progress.length; i += 1) {
     if (progress[i].kind === "milestone") {
@@ -105,20 +138,38 @@ export function computeColumnConversions(
     }
   }
 
-  const idealForHop = (toIndex: number): number | null => {
-    for (let m = 0; m < milestoneIndices.length - 1; m += 1) {
-      const start = milestoneIndices[m].idx;
-      const end = milestoneIndices[m + 1].idx;
-      if (toIndex > start && toIndex <= end) {
-        const target = milestoneTargets[milestoneIndices[m + 1].id];
-        if (!Number.isFinite(target) || target <= 0) return null;
-        const hops = end - start;
-        if (hops <= 1) return target;
-        return Math.round(Math.pow(target / 100, 1 / hops) * 100);
-      }
+  for (let m = 0; m < milestoneIndices.length - 1; m += 1) {
+    const start = milestoneIndices[m].idx;
+    const end = milestoneIndices[m + 1].idx;
+    const target = milestoneTargets[milestoneIndices[m + 1].id];
+    if (!Number.isFinite(target) || target <= 0) continue;
+    const hops = end - start;
+    const perHop = hops <= 1 ? target : Math.round(Math.pow(target / 100, 1 / hops) * 100);
+    for (let i = start + 1; i <= end; i += 1) {
+      out.set(progress[i].id, perHop);
     }
-    return null;
-  };
+  }
+  return out;
+}
+
+/**
+ * Computes column-to-column conversions for every progress column after the first.
+ * Shows the exact rounded percentage whenever the previous column has at least 1
+ * person (e.g., 2 of 5 -> 40%), and grades it against the step's custom target
+ * override (when set) or the auto-derived segment target.
+ */
+export function computeColumnConversions(
+  columns: readonly PipelineColumn<string>[],
+  columnCounts: Readonly<Record<string, number>> | null | undefined,
+  milestoneTargets: Readonly<Record<string, number>>,
+  stepTargetOverrides?: Readonly<StepTargets>,
+): Map<string, ColumnConversion> {
+  const out = new Map<string, ColumnConversion>();
+  if (!columnCounts) return out;
+  const progress = columns.filter((c) => c.kind !== "fixed");
+  if (progress.length < 2) return out;
+
+  const defaultIdeals = defaultColumnTargetsForBoard(columns, milestoneTargets);
 
   for (let i = 1; i < progress.length; i += 1) {
     const prev = progress[i - 1];
@@ -127,7 +178,11 @@ export function computeColumnConversions(
     const toCount = columnCounts[curr.id] ?? 0;
     const rate = fromCount > 0 ? Math.min(100, Math.round((toCount / fromCount) * 100)) : null;
     const display = rate === null ? "\u2013" : `${rate}%`;
-    const ideal = idealForHop(i);
+    const override = stepTargetOverrides?.[curr.id];
+    const ideal =
+      override != null && Number.isFinite(override) && override > 0
+        ? override
+        : (defaultIdeals.get(curr.id) ?? null);
     out.set(curr.id, {
       columnId: curr.id,
       fromColumnId: prev.id,
@@ -139,6 +194,7 @@ export function computeColumnConversions(
       display,
       ideal,
       tone: conversionOutlineTone(rate, ideal),
+      severity: conversionSeverity(rate, ideal),
     });
   }
   return out;
@@ -152,6 +208,7 @@ export function useBoardStepConversions(
 ) {
   const recruiting = usePipelineConversions(scope, periodDays);
   const customer = useCustomerFunnel(scope, periodDays);
+  const teamSettings = useTeamSettings(scope);
   const recruitingNames = useStageNames("recruiting");
   const customerNames = useStageNames("customer");
 
@@ -166,7 +223,8 @@ export function useBoardStepConversions(
       return customer?.counts[key as CustomerMilestone] ?? 0;
     };
 
-    const recruitingTargets = recruiting?.targets ?? DEFAULT_TARGETS;
+    const recruitingTargets = teamSettings?.targets ?? recruiting?.targets ?? DEFAULT_TARGETS;
+    const customerTargets = teamSettings?.customerTargets ?? DEFAULT_CUSTOMER_TARGETS;
     const milestoneTargets: Record<string, number> =
       board === "recruiting"
         ? {
@@ -175,9 +233,9 @@ export function useBoardStepConversions(
             registered: recruitingTargets.planToRegistered,
           }
         : {
-            first_meeting: DEFAULT_CUSTOMER_TARGETS.contactToMeeting,
-            first_sale: DEFAULT_CUSTOMER_TARGETS.meetingToSale,
-            on_ditto: DEFAULT_CUSTOMER_TARGETS.saleToDitto,
+            first_meeting: customerTargets.contactToMeeting,
+            first_sale: customerTargets.meetingToSale,
+            on_ditto: customerTargets.saleToDitto,
           };
 
     const steps: StepConversion[] = [];
@@ -202,11 +260,17 @@ export function useBoardStepConversions(
         display,
         ideal,
         tone: conversionOutlineTone(rate, ideal),
+        severity: conversionSeverity(rate, ideal),
       });
     }
 
     const columnCounts = board === "recruiting" ? recruiting?.columnCounts : customer?.columnCounts;
-    const columnConversions = computeColumnConversions(columns, columnCounts, milestoneTargets);
+    const columnConversions = computeColumnConversions(
+      columns,
+      columnCounts,
+      milestoneTargets,
+      teamSettings?.stepTargets,
+    );
 
     return {
       steps,
@@ -216,5 +280,5 @@ export function useBoardStepConversions(
       names,
       keys,
     };
-  }, [board, columns, recruiting, customer, recruitingNames, customerNames]);
+  }, [board, columns, recruiting, customer, teamSettings, recruitingNames, customerNames]);
 }

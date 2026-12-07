@@ -16,7 +16,14 @@ vi.hoisted(() => {
 });
 
 import { DEFAULT_CHECK_IN_MONTHS, type CheckInMonths } from "./checkIns";
-import { setCheckInMonths, setConversionTargets, setTeamGoal } from "./mutations";
+import {
+  resetStepConversionTargets,
+  setCheckInMonths,
+  setConversionTargets,
+  setCustomerConversionTargets,
+  setStepConversionTarget,
+  setTeamGoal,
+} from "./mutations";
 import { chainOf, effectiveSettings } from "./rules";
 import { emptyPipeline, pipeline, usePipelineStore } from "./store";
 import type { TeamSetting } from "./types";
@@ -163,5 +170,40 @@ describe("saving your own check-in intervals (demo store)", () => {
     });
     setCheckInMonths(null); // Jamal resets
     expect(effectiveSettings(jamal, rows())).toMatchObject({ checkIns: B, checkInsFrom: "1" });
+  });
+
+  it("saves, inherits, and resets customer conversion targets and per-step overrides", () => {
+    const people = seedPeople();
+    const rows = () => pipeline().settings;
+    const jamal = chainOf(people, "4");
+
+    as("1"); // Maria
+    expect(
+      setCustomerConversionTargets({ contactToMeeting: 45, meetingToSale: 55, saleToDitto: 35 }),
+    ).toBe(true);
+    expect(setStepConversionTarget("step-book", 75)).toBe(true);
+    expect(setStepConversionTarget("step-mg2", 80)).toBe(true);
+    expect(setStepConversionTarget("step-bad", 0)).toBe(false);
+
+    expect(effectiveSettings(jamal, rows())).toMatchObject({
+      customerTargets: { contactToMeeting: 45, meetingToSale: 55, saleToDitto: 35 },
+      customerTargetsFrom: "1",
+      stepTargets: { "step-book": 75, "step-mg2": 80 },
+      ownStepTargets: {},
+    });
+
+    as("4"); // Jamal overrides one step
+    expect(setStepConversionTarget("step-book", 65)).toBe(true);
+    expect(effectiveSettings(jamal, rows())).toMatchObject({
+      stepTargets: { "step-book": 65, "step-mg2": 80 },
+      ownStepTargets: { "step-book": 65 },
+    });
+
+    // Resetting Jamal's step target falls back to Maria's
+    expect(resetStepConversionTargets(["step-book"])).toBe(true);
+    expect(effectiveSettings(jamal, rows())).toMatchObject({
+      stepTargets: { "step-book": 75, "step-mg2": 80 },
+      ownStepTargets: {},
+    });
   });
 });

@@ -1267,8 +1267,19 @@ export function moveToRow(m: PipelineMove): Row {
 
 /** Postgres `time` ("19:00:00") as the app keeps it ("19:00"). */
 export const hhmm = (v: string | null | undefined): string | null => (v ? v.slice(0, 5) : null);
+function parseStepTargets(raw: unknown): Record<string, number> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 1 && n <= 100) out[k] = n;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function teamSettingFromRow(r: R<"pipeline_team_settings">): TeamSetting {
   const t1 = r.target_contact_to_meeting;
+  const c1 = r.target_customer_contact_to_meeting;
   const hot = r.checkin_hot_months;
   return {
     personId: r.person_id!,
@@ -1284,6 +1295,18 @@ export function teamSettingFromRow(r: R<"pipeline_team_settings">): TeamSetting 
             meetingToPlan: Number(r.target_meeting_to_plan),
             planToRegistered: Number(r.target_plan_to_registered),
           },
+    customerTargets:
+      c1 === null ||
+      c1 === undefined ||
+      r.target_customer_meeting_to_sale == null ||
+      r.target_customer_sale_to_ditto == null
+        ? null
+        : {
+            contactToMeeting: Number(c1),
+            meetingToSale: Number(r.target_customer_meeting_to_sale),
+            saleToDitto: Number(r.target_customer_sale_to_ditto),
+          },
+    stepTargets: parseStepTargets(r.step_targets),
     // The four are all set or all null (a check constraint); one missing is none.
     checkIns:
       hot === null ||
@@ -1304,6 +1327,7 @@ export function teamSettingFromRow(r: R<"pipeline_team_settings">): TeamSetting 
 
 /** `updated_at` is stamped by the database: never sent. */
 export function teamSettingToRow(t: TeamSetting): Row {
+  const stepTargets = t.stepTargets && Object.keys(t.stepTargets).length > 0 ? t.stepTargets : null;
   return {
     person_id: t.personId,
     mg1_goal: t.mg1Goal,
@@ -1313,6 +1337,10 @@ export function teamSettingToRow(t: TeamSetting): Row {
     target_contact_to_meeting: t.targets?.contactToMeeting ?? null,
     target_meeting_to_plan: t.targets?.meetingToPlan ?? null,
     target_plan_to_registered: t.targets?.planToRegistered ?? null,
+    target_customer_contact_to_meeting: t.customerTargets?.contactToMeeting ?? null,
+    target_customer_meeting_to_sale: t.customerTargets?.meetingToSale ?? null,
+    target_customer_sale_to_ditto: t.customerTargets?.saleToDitto ?? null,
+    step_targets: stepTargets,
     checkin_hot_months: t.checkIns?.hot ?? null,
     checkin_warm_months: t.checkIns?.warm ?? null,
     checkin_cold_months: t.checkIns?.cold ?? null,
