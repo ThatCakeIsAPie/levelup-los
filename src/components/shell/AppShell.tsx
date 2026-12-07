@@ -1,6 +1,14 @@
 import { storageKey } from "@/lib/brand";
 import { IS_LOCAL_DEMO, IS_SUPABASE } from "@/lib/config";
-import { Fragment, Suspense, lazy, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  Fragment,
+  Suspense,
+  lazy,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
@@ -42,7 +50,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ErrorBoundary, Logo, PersonAvatar, Sensitive, useIsDesktop } from "@/components/brand";
+import { ErrorBoundary, Logo, PersonAvatar, Sensitive } from "@/components/brand";
 import { LogButton } from "@/components/log/LogButton";
 import { startFeedback, useFeedbackFlow } from "@/components/feedback/feedbackFlow";
 import { useInviteDialogStore } from "@/modules/invites/inviteDialogStore";
@@ -66,11 +74,11 @@ import { badgeText, useNavAccess } from "./access";
 import {
   CATEGORY_TAB,
   NAV_SECTIONS,
-  SECTION_LINKS,
   activeCategory,
   appPath,
   itemActive,
   type NavBadge,
+  type NavCategory,
   type NavItem,
   type NavLocation,
 } from "./nav";
@@ -98,9 +106,9 @@ const THEME_ICON: Record<ThemePreference, typeof Sun> = { light: Sun, dark: Moon
  *   bar with the one Log button at the far right (DesktopBar), then the
  *   scrolling main. Pages don't add their own Log button.
  * - <lg : a top bar (logo for Home, Chats, the Inbox, your avatar for More),
- *   main (with the section links of the category you're in) and the bottom
- *   tabs: Growth · Customers · Log FAB · Team · Events. The new apprentice
- *   keeps the short Home · Customers · + · Events · Me tabs and no top bar.
+ *   main, and the bottom tabs: Personal · Customers · Log FAB · My team · Events.
+ *   Tapping a bottom tab with multiple sub-pages opens a compact picker right
+ *   above the tab bar instead of stacking sub-nav pills at the top of the page.
  * Renders the global LogSheet and the reset-demo confirmation once, and keeps
  * the growth path's milestone history recorded (MilestoneHistoryRecorder).
  *
@@ -127,7 +135,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {IS_SUPABASE && <OfflineBanner />}
         <ApprenticeNotice />
-        <SectionLinks />
         <ErrorBoundary label="this page" resetKey={pathname}>
           <RouteGuard>{children}</RouteGuard>
         </ErrorBoundary>
@@ -556,12 +563,15 @@ const TAB =
   "grid justify-items-center gap-[3px] whitespace-nowrap rounded-lg py-1 text-[10.5px] font-semibold text-faint focus-visible:outline-2 focus-visible:outline-ring";
 
 /** The round Log button in the middle of the tab bar. */
-function LogFab() {
+function LogFab({ onOpen }: { onOpen?: () => void }) {
   return (
     <div className="grid justify-items-center">
       <button
         type="button"
-        onClick={() => openLog()}
+        onClick={() => {
+          onOpen?.();
+          openLog();
+        }}
         aria-label="Log learning, a check-in, a contact or a sale"
         className="-mt-7 grid size-[50px] place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_16px_var(--shadow-tint-primary)] transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
@@ -572,36 +582,103 @@ function LogFab() {
 }
 
 const TAB_BAR =
-  "glass glass-bar relative z-30 grid shrink-0 items-center border-t border-line bg-surface px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden";
+  "glass glass-bar relative z-40 grid shrink-0 items-center border-t border-line bg-surface px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden";
 
 /**
  * Phone tabs: the four sides of the business with the Log button in the
- * middle. A tab opens the first page of its category (or shows the locked
- * reminder for My team before First sponsor) and lights up anywhere in that
- * category. The Log button stays centered.
+ * middle. Tapping a tab with multiple sub-pages opens a compact picker right
+ * above the tab bar so you can choose which sub-page to visit; single-page
+ * (or locked) tabs navigate straight through.
  */
 function TabBar() {
   const counts = useBadgeCounts();
   const { unlocks, isCandidate } = useNavAccess();
   const loc = useNavLocation();
   const current = activeCategory(loc);
+  const routeKey = `${loc.pathname}|${loc.board ?? ""}|${loc.cust ?? ""}|${loc.tab ?? ""}`;
+  const [menuState, setMenuState] = useState<{ routeKey: string; category: NavCategory | null }>({
+    routeKey,
+    category: null,
+  });
+  const openCategory = menuState.routeKey === routeKey ? menuState.category : null;
+  const setOpenCategory = (
+    next: NavCategory | null | ((prev: NavCategory | null) => NavCategory | null),
+  ) => {
+    setMenuState((s) => {
+      const prev = s.routeKey === routeKey ? s.category : null;
+      return { routeKey, category: typeof next === "function" ? next(prev) : next };
+    });
+  };
+
+  useEffect(() => {
+    if (!openCategory) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuState((s) => ({ ...s, category: null }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openCategory]);
+
   const tabs = NAV_SECTIONS.flatMap((s) => {
     if (!s.category) return [];
-    const unlockedFirst = s.items.find((i) => unlocks.can[i.area]);
-    if (unlockedFirst) return [{ category: s.category, first: unlockedFirst, locked: false }];
+    const unlockedItems = s.items.filter((i) => unlocks.can[i.area]);
+    if (unlockedItems.length > 0) {
+      return [
+        {
+          category: s.category,
+          sectionLabel: s.label ?? CATEGORY_TAB[s.category].label,
+          items: unlockedItems,
+          locked: false,
+        },
+      ];
+    }
     const lockedFirst = !isCandidate ? s.items.find((i) => i.showWhenLocked) : undefined;
-    return lockedFirst ? [{ category: s.category, first: lockedFirst, locked: true }] : [];
+    return lockedFirst
+      ? [
+          {
+            category: s.category,
+            sectionLabel: s.label ?? CATEGORY_TAB[s.category].label,
+            items: [lockedFirst],
+            locked: true,
+          },
+        ]
+      : [];
   });
-  const cells: ReactNode[] = tabs.map(({ category, first, locked }) => {
+
+  const activeMenu = openCategory
+    ? (tabs.find((t) => t.category === openCategory && t.items.length > 1) ?? null)
+    : null;
+
+  const cells: ReactNode[] = tabs.map(({ category, items, locked }) => {
     const { label, icon } = CATEGORY_TAB[category];
-    const on = current === category;
+    const isMenuOpen = activeMenu?.category === category;
+    const on = current === category || isMenuOpen;
     const count = category === "events" ? counts.events : 0;
+
+    if (items.length > 1) {
+      return (
+        <button
+          key={category}
+          type="button"
+          aria-expanded={isMenuOpen}
+          aria-haspopup="menu"
+          onClick={() => setOpenCategory((prev) => (prev === category ? null : category))}
+          className={cn(TAB, on && "!text-primary")}
+        >
+          <TabIcon icon={icon} count={count} locked={locked} />
+          {label}
+          {count > 0 && <span className="sr-only">, {BADGE_LABEL.events(count)}</span>}
+        </button>
+      );
+    }
+
     return (
       <NavItemLink
         key={category}
-        item={first}
+        item={items[0]}
         me={loc.me}
         active={on}
+        onClick={() => setOpenCategory(null)}
         className={cn(TAB, on && "!text-primary", locked && "opacity-50")}
         title={locked ? "Unlocks when you sponsor your first person" : undefined}
       >
@@ -612,17 +689,87 @@ function TabBar() {
       </NavItemLink>
     );
   });
+
   const left = cells.slice(0, 2);
   const right = cells.slice(2, 4);
   const gap = (key: string) => <span key={key} aria-hidden="true" />;
   while (left.length < 2) left.unshift(gap(`gap-l${left.length}`));
   while (right.length < 2) right.push(gap(`gap-r${right.length}`));
+
   return (
-    <nav aria-label="Main" className={cn(TAB_BAR, "grid-cols-5")}>
-      {left}
-      <LogFab />
-      {right}
-    </nav>
+    <>
+      {activeMenu && (
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setOpenCategory(null)}
+            className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-[1px] lg:hidden"
+          />
+          <div
+            role="menu"
+            aria-label={`${activeMenu.sectionLabel} pages`}
+            className="glass glass-reading animate-in fade-in-0 slide-in-from-bottom-2 fixed inset-x-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-40 rounded-card border border-line bg-surface p-2 shadow-lg duration-150 lg:hidden"
+          >
+            <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1">
+              <span className="text-[10.5px] font-bold uppercase tracking-[.08em] text-muted-foreground">
+                {activeMenu.sectionLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpenCategory(null)}
+                aria-label={`Close ${activeMenu.sectionLabel} menu`}
+                className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid gap-1">
+              {activeMenu.items.map((item) => {
+                const active = itemActive(item, loc);
+                const n = item.badge ? counts[item.badge] : 0;
+                return (
+                  <NavItemLink
+                    key={item.label}
+                    item={item}
+                    me={loc.me}
+                    active={active}
+                    onClick={() => setOpenCategory(null)}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                      active
+                        ? "bg-primary-soft text-primary-ink"
+                        : "text-foreground hover:bg-surface-2",
+                    )}
+                  >
+                    <item.icon
+                      className={cn(
+                        "size-[18px] shrink-0",
+                        active ? "text-primary" : "text-muted-foreground",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.badge && n > 0 && (
+                      <span
+                        className="rounded-full bg-amber px-[7px] text-[11px] font-bold leading-[18px] text-on-amber"
+                        aria-label={BADGE_LABEL[item.badge](n)}
+                      >
+                        {badgeText(n)}
+                      </span>
+                    )}
+                  </NavItemLink>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+      <nav aria-label="Main" className={cn(TAB_BAR, "grid-cols-5")}>
+        {left}
+        <LogFab onOpen={() => setOpenCategory(null)} />
+        {right}
+      </nav>
+    </>
   );
 }
 
@@ -675,53 +822,6 @@ function TopBar({ onMore }: { onMore: () => void }) {
         <PersonAvatar name={user.name} stage={me?.bizClass ?? "ibo"} />
       </button>
     </header>
-  );
-}
-
-/**
- * Phone links between the pages of the category you're in (Learning ·
- * Library · My path; Pipeline · Team map · People; Events · Wallet), above
- * the page. Customers has its own tabs; a category with one page shows none.
- */
-function SectionLinks() {
-  const desktop = useIsDesktop();
-  const { unlocks, isCandidate } = useNavAccess();
-  const loc = useNavLocation();
-  const category = activeCategory(loc);
-  const section = NAV_SECTIONS.find((s) => s.category === category);
-  if (desktop || !category || !section || !SECTION_LINKS.includes(category)) return null;
-  const items = section.items.filter(
-    (i) => unlocks.can[i.area] || (!isCandidate && i.showWhenLocked),
-  );
-  if (items.length < 2) return null;
-  return (
-    <nav
-      aria-label={section.label}
-      className="flex shrink-0 gap-1.5 overflow-x-auto px-4 pt-3 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
-    >
-      {items.map((item) => {
-        const active = itemActive(item, loc);
-        const locked = !unlocks.can[item.area];
-        return (
-          <NavItemLink
-            key={item.label}
-            item={item}
-            me={loc.me}
-            active={active}
-            className={cn(
-              "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold focus-visible:outline-2 focus-visible:outline-ring",
-              active
-                ? "border-primary bg-primary-soft text-primary-ink"
-                : "border-line bg-surface text-muted-foreground",
-              locked && "opacity-60",
-            )}
-          >
-            {item.short ?? item.label}
-            {locked && <Lock className="size-3 shrink-0" aria-hidden="true" />}
-          </NavItemLink>
-        );
-      })}
-    </nav>
   );
 }
 

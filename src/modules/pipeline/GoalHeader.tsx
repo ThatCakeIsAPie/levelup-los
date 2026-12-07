@@ -140,9 +140,9 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
 
   const goalSummary = (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-          <Target className="h-4 w-4 text-primary" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs sm:text-[13px]">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <Target className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           {inspectedName ? (
             <span>
               <Sensitive kind="name">{inspectedName}</Sensitive>
@@ -171,7 +171,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
           </span>
         ) : (
           <span className="text-muted-foreground">
-            {plural(currentCount, metricLabel.toLowerCase())} this month
+            {plural(currentCount, metricLabel.toLowerCase())}
             {" · "}
             <span
               className={cn(
@@ -188,28 +188,32 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
             </span>
           </span>
         )}
-
-        {inheritedFrom ? (
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
-            Inherited from <Sensitive kind="name">{inheritedFrom}</Sensitive>
-          </span>
-        ) : null}
-
-        {downlineSecondary ? (
-          <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-muted-foreground">
-            {downlineSecondary.label}:{" "}
-            {downlineSecondary.goal != null ? (
-              <span className="font-medium tabular-nums text-foreground">
-                {downlineSecondary.count != null
-                  ? `${downlineSecondary.count} / ${downlineSecondary.goal}`
-                  : downlineSecondary.goal}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">Not set</span>
-            )}
-          </span>
-        ) : null}
       </div>
+
+      {(inheritedFrom || downlineSecondary) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {inheritedFrom ? (
+            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
+              Inherited from <Sensitive kind="name">{inheritedFrom}</Sensitive>
+            </span>
+          ) : null}
+
+          {downlineSecondary ? (
+            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-muted-foreground">
+              {downlineSecondary.label}:{" "}
+              {downlineSecondary.goal != null ? (
+                <span className="font-medium tabular-nums text-foreground">
+                  {downlineSecondary.count != null
+                    ? `${downlineSecondary.count} / ${downlineSecondary.goal}`
+                    : downlineSecondary.goal}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Not set</span>
+              )}
+            </span>
+          ) : null}
+        </div>
+      )}
 
       {activeGoal != null ? (
         <div className="flex items-center gap-2.5">
@@ -219,7 +223,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
             aria-valuemin={0}
             aria-valuemax={activeGoal}
             aria-valuenow={clampedNow}
-            className="h-2 w-full max-w-md overflow-hidden rounded-full bg-surface-2"
+            className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2"
           >
             <div
               className={cn(
@@ -229,7 +233,9 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
               style={{ width: `${pct}%` }}
             />
           </div>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{pct}%</span>
+          <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+            {pct}%
+          </span>
         </div>
       ) : null}
     </div>
@@ -239,7 +245,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
     <section
       aria-label="Monthly goal"
       className={cn(
-        "rounded-xl border border-line bg-surface px-4 py-3 shadow-xs transition-colors",
+        "mx-auto w-full max-w-md rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-xs transition-colors",
         goals.canEdit && !editing && "hover:border-primary/40",
       )}
     >

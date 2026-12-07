@@ -257,68 +257,65 @@ export function PipelinePage({
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-[1440px] flex-col gap-4 px-4 py-4 lg:px-6">
-      {/* Ultra-clean unified pipeline header (F9) */}
-      <header className="flex flex-col gap-3">
+      {/* Compact unified pipeline header (F9) */}
+      <header className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Board Switcher */}
-          <div
-            role="group"
-            aria-label="Pipeline type"
-            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs"
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant={activeBoard === "customer" ? "default" : "ghost"}
-              aria-pressed={activeBoard === "customer"}
-              onClick={() => {
-                setOpenPersonId(null);
-                onUpdateSearch({ board: "customer" });
-              }}
-              className="h-8 rounded-lg px-3 text-xs font-semibold sm:text-sm"
-            >
-              Customer Pipeline
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={activeBoard === "recruiting" ? "default" : "ghost"}
-              aria-pressed={activeBoard === "recruiting"}
-              disabled={!recruitingUnlocked}
-              title={
-                recruitingUnlocked
-                  ? "Recruiting Pipeline"
-                  : "Unlocks when you sponsor your first team member"
-              }
-              onClick={() => {
-                if (!recruitingUnlocked) return;
-                setOpenPersonId(null);
-                onUpdateSearch({ board: "recruiting" });
-              }}
-              className="h-8 gap-1.5 rounded-lg px-3 text-xs font-semibold sm:text-sm"
-            >
-              {!recruitingUnlocked ? <Lock className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-              <span>Recruiting Pipeline</span>
-            </Button>
-          </div>
-
-          {/* Right Controls: Scope + Board/List + Hotspots + Settings */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Scope switcher */}
+          {/* Unified segmented toggles: Pipeline | Scope | View */}
+          <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs">
             <div
               role="group"
-              aria-label="Scope"
-              className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs"
+              aria-label="Pipeline type"
+              className="inline-flex items-center gap-0.5"
             >
+              <Button
+                type="button"
+                size="sm"
+                variant={activeBoard === "customer" ? "default" : "ghost"}
+                aria-pressed={activeBoard === "customer"}
+                title="Customer Pipeline"
+                onClick={() => {
+                  setOpenPersonId(null);
+                  onUpdateSearch({ board: "customer" });
+                }}
+                className="h-7 rounded-lg px-2.5 text-xs font-semibold"
+              >
+                Customer
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={activeBoard === "recruiting" ? "default" : "ghost"}
+                aria-pressed={activeBoard === "recruiting"}
+                disabled={!recruitingUnlocked}
+                title={
+                  recruitingUnlocked
+                    ? "Recruiting Pipeline"
+                    : "Unlocks when you sponsor your first team member"
+                }
+                onClick={() => {
+                  if (!recruitingUnlocked) return;
+                  setOpenPersonId(null);
+                  onUpdateSearch({ board: "recruiting" });
+                }}
+                className="h-7 gap-1 rounded-lg px-2.5 text-xs font-semibold"
+              >
+                {!recruitingUnlocked ? <Lock className="h-3 w-3" aria-hidden="true" /> : null}
+                <span>Recruiting</span>
+              </Button>
+            </div>
+
+            <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
+
+            <div role="group" aria-label="Scope" className="inline-flex items-center gap-0.5">
               <Button
                 type="button"
                 size="sm"
                 variant={scopeProp !== "mine" ? "secondary" : "ghost"}
                 aria-pressed={scopeProp !== "mine"}
                 onClick={() => onUpdateSearch({ scope: "team" })}
-                className="h-7 rounded-lg px-2.5 text-xs"
+                className="h-7 rounded-lg px-2 text-xs"
               >
-                Whole team
+                Team
               </Button>
               <Button
                 type="button"
@@ -326,25 +323,22 @@ export function PipelinePage({
                 variant={scopeProp === "mine" ? "secondary" : "ghost"}
                 aria-pressed={scopeProp === "mine"}
                 onClick={() => onUpdateSearch({ scope: "mine" })}
-                className="h-7 rounded-lg px-2.5 text-xs"
+                className="h-7 rounded-lg px-2 text-xs"
               >
-                {isDownline ? "Personal" : "Just you"}
+                Personal
               </Button>
             </div>
 
-            {/* View toggle: Board | List */}
-            <div
-              role="group"
-              aria-label="View"
-              className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs"
-            >
+            <span className="mx-0.5 hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
+
+            <div role="group" aria-label="View" className="inline-flex items-center gap-0.5">
               <Button
                 type="button"
                 size="sm"
                 variant={activeView === "board" ? "secondary" : "ghost"}
                 aria-pressed={activeView === "board"}
                 onClick={() => onUpdateSearch({ view: "board" })}
-                className="h-7 gap-1 rounded-lg px-2.5 text-xs"
+                className="h-7 gap-1 rounded-lg px-2 text-xs"
               >
                 <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
                 Board
@@ -355,14 +349,16 @@ export function PipelinePage({
                 variant={activeView === "list" ? "secondary" : "ghost"}
                 aria-pressed={activeView === "list"}
                 onClick={() => onUpdateSearch({ view: "list" })}
-                className="h-7 gap-1 rounded-lg px-2.5 text-xs"
+                className="h-7 gap-1 rounded-lg px-2 text-xs"
               >
                 <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 List
               </Button>
             </div>
+          </div>
 
-            {/* Interactive Hotspots button */}
+          {/* Right Controls: Hotspots + Steps + Month */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {!isRecruitingLockedView && !isPrivateDownline ? (
               <Button
                 type="button"
@@ -379,7 +375,6 @@ export function PipelinePage({
               </Button>
             ) : null}
 
-            {/* Customize steps quick button */}
             {!isRecruitingLockedView && !isDownline ? (
               <Button
                 type="button"
