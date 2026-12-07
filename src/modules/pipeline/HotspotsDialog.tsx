@@ -10,7 +10,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  MIN_SAMPLE,
   PIPELINE_PERIODS,
   useCurrentUser,
   type BoardKind,
@@ -274,9 +273,8 @@ export function HotspotsDialog({
                   {focusedItem.kind === "milestone" ? "Milestone" : "Step"}
                 </span>
               </DialogTitle>
-              <DialogDescription>
-                How this conversion came together and each person’s contribution in the selected
-                timeframe.
+              <DialogDescription className="sr-only">
+                Conversion breakdown and per-person contribution
               </DialogDescription>
             </>
           ) : (
@@ -285,9 +283,8 @@ export function HotspotsDialog({
                 <Flame className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span>{boardName} hotspots</span>
               </DialogTitle>
-              <DialogDescription>
-                Areas for improvement ranked from worst to best. Select any step or milestone to see
-                the breakdown.
+              <DialogDescription className="sr-only">
+                Conversion hotspots ranked from worst to best
               </DialogDescription>
             </>
           )}
@@ -386,7 +383,7 @@ function HotspotsRankedList({
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted-foreground tabular-nums">
                   <span>
-                    {item.toCount} of {item.fromCount} moved forward
+                    {item.fromCount} → {item.toCount}
                   </span>
                   <span>·</span>
                   <span>{targetDeltaText(item)}</span>
@@ -438,18 +435,17 @@ function BreakdownView({
 }) {
   const hasGlow = item.severity > 0;
   const glowStyle = hasGlow ? conversionGlowStyle(item.severity) : undefined;
-  const remaining = Math.max(0, item.fromCount - item.toCount);
   const rawPct =
     item.fromCount > 0 ? Math.min(100, Math.round((item.toCount / item.fromCount) * 100)) : 0;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* How this number came together */}
+      {/* Conversion summary */}
       <section
-        aria-label="How this conversion came together"
+        aria-label="Conversion summary"
         style={glowStyle}
         className={cn(
-          "flex flex-col gap-3 rounded-xl border bg-surface p-3.5",
+          "flex flex-col gap-2.5 rounded-xl border bg-surface p-3.5",
           hasGlow ? "border-[1.5px] conversion-glow-col" : "border-line",
         )}
       >
@@ -469,42 +465,33 @@ function BreakdownView({
           <span className="text-xs tabular-nums text-muted-foreground">Last {periodLabel}</span>
         </div>
 
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          <strong className="font-semibold tabular-nums text-foreground">{item.toCount}</strong> of{" "}
-          <strong className="font-semibold tabular-nums text-foreground">{item.fromCount}</strong>{" "}
-          contacts who reached{" "}
-          <strong className="font-medium text-foreground">{item.fromLabel}</strong> moved forward to{" "}
-          <strong className="font-medium text-foreground">{item.toLabel}</strong>
-          {remaining > 0 ? (
-            <>
-              {" "}
-              (<span className="tabular-nums">{remaining}</span> haven’t moved past {item.fromLabel}{" "}
-              yet).
-            </>
-          ) : (
-            "."
-          )}
-          {item.kind === "milestone" && item.rate === null ? (
-            <span className="mt-1 block text-[11px] text-muted-foreground">
-              Milestone percentages show “–” until at least {MIN_SAMPLE} contacts reach{" "}
-              {item.fromLabel}.
-            </span>
-          ) : null}
-        </p>
-
-        {/* Visual bar with target marker */}
-        <div className="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
-          <div
-            className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${rawPct}%` }}
-          />
-          {item.ideal != null ? (
+        {/* Visual bar with target marker + previous -> next counts */}
+        <div className="flex flex-col gap-1.5">
+          <div className="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
             <div
-              title={`Target ${item.ideal}%`}
-              className="absolute inset-y-0 w-0.5 bg-foreground/70"
-              style={{ left: `${Math.min(100, item.ideal)}%` }}
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${rawPct}%` }}
             />
-          ) : null}
+            {item.ideal != null ? (
+              <div
+                title={`Target ${item.ideal}%`}
+                className="absolute inset-y-0 w-0.5 bg-foreground/70"
+                style={{ left: `${Math.min(100, item.ideal)}%` }}
+              />
+            ) : null}
+          </div>
+          <div className="flex items-baseline justify-between gap-3 text-xs">
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <strong className="font-semibold tabular-nums text-foreground">
+                {item.fromCount}
+              </strong>
+              <span className="truncate text-muted-foreground">{item.fromLabel}</span>
+            </span>
+            <span className="flex min-w-0 items-baseline justify-end gap-1.5 text-right">
+              <span className="truncate text-muted-foreground">{item.toLabel}</span>
+              <strong className="font-semibold tabular-nums text-foreground">{item.toCount}</strong>
+            </span>
+          </div>
         </div>
 
         {/* Intermediate steps inside a milestone segment */}
