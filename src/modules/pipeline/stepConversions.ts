@@ -104,6 +104,105 @@ export interface ColumnConversion {
   severity: number;
 }
 
+/** Identifies which milestone or column conversion breakdown is open. */
+export type ConversionFocus =
+  { kind: "milestone"; key: string } | { kind: "column"; columnId: string };
+
+/** One entry in the Hotspots list, ranked from worst area for improvement to best. */
+export interface RankedHotspotItem {
+  id: string;
+  focus: ConversionFocus;
+  kind: "milestone" | "column";
+  fromId: string;
+  toId: string;
+  fromLabel: string;
+  toLabel: string;
+  fromCount: number;
+  toCount: number;
+  rate: number | null;
+  display: string;
+  ideal: number | null;
+  /** Positive when below target (`ideal - rate`), negative when beating target, null when unmeasurable. */
+  gapBelowTarget: number | null;
+  tone: ConversionOutlineTone;
+  severity: number;
+}
+
+/**
+ * Combines milestone and column conversions (deduplicating direct milestone-to-milestone
+ * column hops that already appear as a milestone entry) and ranks them from worst
+ * area for improvement to best:
+ *  1. Measurable rates before unmeasurable ("–")
+ *  2. Highest deficit severity (red -> warm red -> yellow -> healthy)
+ *  3. Largest point gap below target (`ideal - rate`)
+ *  4. Lowest raw conversion rate
+ *  5. Largest denominator (`fromCount`)
+ */
+export function rankHotspots(
+  steps: readonly StepConversion[],
+  columnConversions: ReadonlyMap<string, ColumnConversion>,
+): RankedHotspotItem[] {
+  const milestonePairs = new Set(steps.map((s) => `${s.fromKey}->${s.toKey}`));
+  const items: RankedHotspotItem[] = [];
+
+  for (const s of steps) {
+    const gapBelowTarget = s.rate !== null && s.ideal !== null ? s.ideal - s.rate : null;
+    items.push({
+      id: `milestone:${s.key}`,
+      focus: { kind: "milestone", key: s.key },
+      kind: "milestone",
+      fromId: s.fromKey,
+      toId: s.toKey,
+      fromLabel: s.fromLabel,
+      toLabel: s.toLabel,
+      fromCount: s.fromCount,
+      toCount: s.toCount,
+      rate: s.rate,
+      display: s.display,
+      ideal: s.ideal,
+      gapBelowTarget,
+      tone: s.tone,
+      severity: s.severity,
+    });
+  }
+
+  for (const c of columnConversions.values()) {
+    if (milestonePairs.has(`${c.fromColumnId}->${c.columnId}`)) continue;
+    const gapBelowTarget = c.rate !== null && c.ideal !== null ? c.ideal - c.rate : null;
+    items.push({
+      id: `column:${c.columnId}`,
+      focus: { kind: "column", columnId: c.columnId },
+      kind: "column",
+      fromId: c.fromColumnId,
+      toId: c.columnId,
+      fromLabel: c.fromLabel,
+      toLabel: c.toLabel,
+      fromCount: c.fromCount,
+      toCount: c.toCount,
+      rate: c.rate,
+      display: c.display,
+      ideal: c.ideal,
+      gapBelowTarget,
+      tone: c.tone,
+      severity: c.severity,
+    });
+  }
+
+  return items.sort((a, b) => {
+    const aMeas = a.rate !== null ? 0 : 1;
+    const bMeas = b.rate !== null ? 0 : 1;
+    if (aMeas !== bMeas) return aMeas - bMeas;
+    if (b.severity !== a.severity) return b.severity - a.severity;
+    const aGap = a.gapBelowTarget ?? -999;
+    const bGap = b.gapBelowTarget ?? -999;
+    if (bGap !== aGap) return bGap - aGap;
+    const aRate = a.rate ?? 101;
+    const bRate = b.rate ?? 101;
+    if (aRate !== bRate) return aRate - bRate;
+    return b.fromCount - a.fromCount;
+  });
+}
+
 /**
  * Formats milestone-to-milestone conversion percentage, returning en-dash ("–")
  * strictly whenever the denominator sample is below MIN_SAMPLE (10).

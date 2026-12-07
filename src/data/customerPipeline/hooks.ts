@@ -35,6 +35,7 @@ import {
   chainSteps,
   columnsFor,
   countColumnProgress,
+  countColumnProgressByOwner,
   countReaches,
   countReachesByOwner,
   dayOf,
@@ -529,6 +530,8 @@ export interface CustomerHotspotRow {
   name: string;
   stage?: BizClass;
   counts: MilestoneCounts<CustomerMilestone>;
+  /** Per-column monotonic reach counts for this person in the period (omitted on shared rows). */
+  columnCounts?: Record<string, number>;
   rates: CustomerRate[];
   shared?: boolean;
 }
@@ -625,10 +628,18 @@ export function useCustomerFunnel(scope: PipelineScope, periodDays: number): Cus
     const counts = countReaches(reaches, allowedOwners, from, today, CUSTOMER_MILESTONES);
     const rates = customerRatesFor(counts);
     const byId = new Map(people.map((p) => [p.id, p]));
+    const moveLikes = moves.map((m) => ({
+      personId: m.entryId,
+      ownerId: m.ownerId,
+      to: m.to,
+      milestone: m.band,
+      movedAt: m.movedAt,
+    }));
     const rowFor = (
       id: string,
       c: MilestoneCounts<CustomerMilestone>,
       shared: boolean,
+      colCounts?: Record<string, number>,
     ): CustomerHotspotRow => {
       const p = byId.get(id);
       const cp = chatPeople.get(id);
@@ -637,15 +648,22 @@ export function useCustomerFunnel(scope: PipelineScope, periodDays: number): Cus
         name: p?.name ?? cp?.name ?? "Someone",
         stage: p ? effectiveBizClass(p) : cp?.stage,
         counts: c,
+        columnCounts: colCounts,
         rates: customerRatesFor(c),
         shared,
       };
     };
     const owners = [...allowedOwners].filter((id) => canSeeStatsOf(people, viewer, id, shares));
     const per = countReachesByOwner(reaches, owners, from, today, CUSTOMER_MILESTONES);
+    const perOwnerCols = countColumnProgressByOwner(moveLikes, columns, owners, from, today);
     const rows = owners
-      .map((id) => rowFor(id, per.get(id)!, false))
-      .filter((r) => r.counts.contact > 0 || r.personId === viewer.personId)
+      .map((id) => rowFor(id, per.get(id)!, false, perOwnerCols.get(id)))
+      .filter(
+        (r) =>
+          r.counts.contact > 0 ||
+          Object.values(r.columnCounts ?? {}).some((v) => v > 0) ||
+          r.personId === viewer.personId,
+      )
       .sort(
         (a, b) =>
           Number(b.personId === viewer.personId) - Number(a.personId === viewer.personId) ||
@@ -657,13 +675,6 @@ export function useCustomerFunnel(scope: PipelineScope, periodDays: number): Cus
     const sharedRows = sharers
       .filter((id) => perSharer.has(id))
       .map((id) => rowFor(id, perSharer.get(id)!, true));
-    const moveLikes = moves.map((m) => ({
-      personId: m.entryId,
-      ownerId: m.ownerId,
-      to: m.to,
-      milestone: m.band,
-      movedAt: m.movedAt,
-    }));
     const columnCounts = countColumnProgress(moveLikes, columns, allowedOwners, from, today);
     const referralSources = newReferralSources(moveLikes, allowedOwners, from, today, dayOf);
     const byStep = referralSourcesByStep(

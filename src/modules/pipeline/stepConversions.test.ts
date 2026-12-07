@@ -6,6 +6,7 @@ import {
   conversionOutlineTone,
   conversionSeverity,
   formatConversionRate,
+  rankHotspots,
 } from "./stepConversions";
 
 describe("formatConversionRate", () => {
@@ -150,5 +151,57 @@ describe("computeColumnConversions", () => {
       tone: "ideal",
       severity: 0,
     });
+  });
+
+  it("ranks hotspots worst to best and deduplicates direct milestone-to-milestone hops", () => {
+    const colMap = computeColumnConversions(
+      cols,
+      { contact: 20, first_meeting: 12, "step-book": 9, first_plan: 2 },
+      { first_meeting: 50, first_plan: 50 },
+    );
+    const ranked = rankHotspots(
+      [
+        {
+          key: "contact->first_meeting",
+          fromKey: "contact",
+          toKey: "first_meeting",
+          fromLabel: "Contact",
+          toLabel: "First meeting",
+          fromCount: 20,
+          toCount: 12,
+          rate: 60,
+          display: "60%",
+          ideal: 50,
+          tone: "ideal",
+          severity: 0,
+        },
+        {
+          key: "first_meeting->first_plan",
+          fromKey: "first_meeting",
+          toKey: "first_plan",
+          fromLabel: "First meeting",
+          toLabel: "First plan",
+          fromCount: 12,
+          toCount: 2,
+          rate: 17,
+          display: "17%",
+          ideal: 50,
+          tone: "bad",
+          severity: 1,
+        },
+      ],
+      colMap,
+    );
+    // Direct hop contact->first_meeting is deduplicated (kept once as milestone).
+    expect(ranked.filter((r) => r.fromId === "contact" && r.toId === "first_meeting")).toHaveLength(
+      1,
+    );
+    // Worst first: step-book -> first_plan (22% vs 71%, gap 49, sev 1) -> first_meeting -> first_plan (17% vs 50%, gap 33, sev 1) -> healthy ones last.
+    expect(ranked.map((r) => r.id)).toEqual([
+      "column:first_plan",
+      "milestone:first_meeting->first_plan",
+      "column:step-book",
+      "milestone:contact->first_meeting",
+    ]);
   });
 });

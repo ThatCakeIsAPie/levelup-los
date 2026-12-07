@@ -44,7 +44,7 @@ import { ContactPickerDialog, type ExistingCardInfo } from "./ContactPickerDialo
 import { CustomizeStepsDialog } from "./CustomizeStepsDialog";
 import { GoalHeader } from "./GoalHeader";
 import { HotspotsDialog } from "./HotspotsDialog";
-import { useBoardStepConversions } from "./stepConversions";
+import { useBoardStepConversions, type ConversionFocus } from "./stepConversions";
 import { ListView } from "./ListView";
 import { StatRequestsPanel } from "./StatsSharing";
 import {
@@ -89,7 +89,7 @@ export function PipelinePage({
   const [month, setMonth] = useState(() => monthOf(localDate()));
   const [periodDays, setPeriodDays] = useState<PeriodDays>(90);
   const [hotspotsOpen, setHotspotsOpen] = useState(initialHotspotsOpen);
-  const [focusStepKey, setFocusStepKey] = useState<string | null>(null);
+  const [conversionFocus, setConversionFocus] = useState<ConversionFocus | null>(null);
   const [stepsDialogOpen, setStepsDialogOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<{
     id: string;
@@ -369,7 +369,7 @@ export function PipelinePage({
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  setFocusStepKey(null);
+                  setConversionFocus(null);
                   setHotspotsOpen(true);
                 }}
                 className="h-8 gap-1.5 text-xs"
@@ -522,7 +522,11 @@ export function PipelinePage({
                 stepConversions={stepConversions}
                 columnConversions={columnConversions}
                 onClickConversion={(stepKey) => {
-                  setFocusStepKey(stepKey);
+                  setConversionFocus({ kind: "milestone", key: stepKey });
+                  setHotspotsOpen(true);
+                }}
+                onClickColumnConversion={(columnId) => {
+                  setConversionFocus({ kind: "column", columnId });
                   setHotspotsOpen(true);
                 }}
                 onOpenCard={(card) => setOpenPersonId(card.personId)}
@@ -587,7 +591,7 @@ export function PipelinePage({
         onOpenChange={(o) => !o && setTakeOffTarget(null)}
       />
 
-      {/* Interactive Hotspots Dialog (F11) */}
+      {/* Interactive Hotspots & Conversion Breakdown Dialog (F11) */}
       <HotspotsDialog
         open={hotspotsOpen}
         onOpenChange={setHotspotsOpen}
@@ -595,7 +599,8 @@ export function PipelinePage({
         scope={activeScope}
         periodDays={periodDays}
         onPeriodChange={setPeriodDays}
-        focusStepKey={focusStepKey}
+        columns={boardData?.columns ?? []}
+        initialFocus={conversionFocus}
       />
 
       {/* Customize steps & conversion targets dialog */}

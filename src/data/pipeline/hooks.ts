@@ -36,6 +36,7 @@ import {
   chainOf,
   chainSteps,
   countColumnProgress,
+  countColumnProgressByOwner,
   countReaches,
   countReachesByOwner,
   daysInColumn,
@@ -869,6 +870,8 @@ export interface HotspotRow {
   name: string;
   stage: BizClass | undefined;
   counts: MilestoneCounts;
+  /** Per-column monotonic reach counts for this person in the period (omitted on shared rows). */
+  columnCounts?: Record<string, number>;
   stats: TransitionStat[];
   /** Shared with the viewer (outside their team). */
   shared: boolean;
@@ -974,7 +977,12 @@ export function usePipelineConversions(
       bandBreakdown(moves, reaches, columns, allowedOwners, b, from, to),
     );
     const byId = new Map(people.map((p) => [p.id, p]));
-    const rowFor = (id: string, c: MilestoneCounts, shared: boolean): HotspotRow => {
+    const rowFor = (
+      id: string,
+      c: MilestoneCounts,
+      shared: boolean,
+      colCounts?: Record<string, number>,
+    ): HotspotRow => {
       const p = byId.get(id);
       const cp = chatPeople.get(id);
       return {
@@ -982,15 +990,22 @@ export function usePipelineConversions(
         name: p?.name ?? cp?.name ?? "Someone",
         stage: p ? effectiveBizClass(p) : cp?.stage,
         counts: c,
+        columnCounts: colCounts,
         stats: transitionStats(c, targets),
         shared,
       };
     };
     const own = [...allowedOwners].filter((id) => canSeeStatsOf(people, viewer, id, shares));
     const perOwner = countReachesByOwner(reaches, own, from, to);
+    const perOwnerCols = countColumnProgressByOwner(moves, columns, own, from, to);
     const rows = own
-      .map((id) => rowFor(id, perOwner.get(id)!, false))
-      .filter((r) => r.counts.contact > 0 || r.personId === viewer.personId)
+      .map((id) => rowFor(id, perOwner.get(id)!, false, perOwnerCols.get(id)))
+      .filter(
+        (r) =>
+          r.counts.contact > 0 ||
+          Object.values(r.columnCounts ?? {}).some((v) => v > 0) ||
+          r.personId === viewer.personId,
+      )
       .sort(
         (a, b) =>
           Number(b.personId === viewer.personId) - Number(a.personId === viewer.personId) ||

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, Flame, TrendingDown } from "lucide-react";
-import { Sensitive, ToneChip } from "@/components/brand";
+import { ArrowLeft, ArrowRight, ChevronRight, Flame } from "lucide-react";
+import { Sensitive } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,17 +10,25 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  CUSTOMER_MILESTONES,
-  MILESTONES,
   MIN_SAMPLE,
   PIPELINE_PERIODS,
   useCurrentUser,
   type BoardKind,
+  type CustomerMilestone,
+  type MilestoneCode,
   type PeriodDays,
+  type PipelineColumn,
   type PipelineScope,
 } from "@/data";
 import { cn } from "@/lib/utils";
-import { formatConversionRate, useBoardStepConversions } from "./stepConversions";
+import {
+  conversionGlowStyle,
+  conversionSeverity,
+  rankHotspots,
+  useBoardStepConversions,
+  type ConversionFocus,
+  type RankedHotspotItem,
+} from "./stepConversions";
 
 export interface HotspotsDialogProps {
   open: boolean;
@@ -29,7 +37,8 @@ export interface HotspotsDialogProps {
   scope: PipelineScope;
   periodDays: PeriodDays;
   onPeriodChange: (days: PeriodDays) => void;
-  focusStepKey?: string | null;
+  columns: readonly PipelineColumn<string>[];
+  initialFocus?: ConversionFocus | null;
 }
 
 const PERIOD_LABEL: Record<PeriodDays, string> = {
@@ -39,6 +48,23 @@ const PERIOD_LABEL: Record<PeriodDays, string> = {
   365: "12 months",
 };
 
+interface PersonContribution {
+  id: string;
+  name: string;
+  isMine: boolean;
+  shared: boolean;
+  fromCount: number;
+  toCount: number;
+  rate: number | null;
+  display: string;
+  severity: number;
+}
+
+function focusKeyOf(focus: ConversionFocus | null | undefined): string {
+  if (!focus) return "";
+  return focus.kind === "milestone" ? `milestone:${focus.key}` : `column:${focus.columnId}`;
+}
+
 export function HotspotsDialog({
   open,
   onOpenChange,
@@ -46,71 +72,225 @@ export function HotspotsDialog({
   scope,
   periodDays,
   onPeriodChange,
-  focusStepKey,
+  columns,
+  initialFocus = null,
 }: HotspotsDialogProps) {
   const me = useCurrentUser();
-  const [stepSelection, setStepSelection] = useState<{
-    focusProp: string | null;
-    key: string | null;
+  const initialKey = focusKeyOf(initialFocus);
+  const [navState, setNavState] = useState<{
+    sourceKey: string;
+    focus: ConversionFocus | null;
   }>({
-    focusProp: focusStepKey ?? null,
-    key: focusStepKey ?? null,
+    sourceKey: initialKey,
+    focus: initialFocus,
   });
 
-  const selectedStepKey =
-    stepSelection.focusProp === (focusStepKey ?? null) ? stepSelection.key : (focusStepKey ?? null);
+  const activeFocus = navState.sourceKey === initialKey ? navState.focus : initialFocus;
 
-  const { steps, recruiting, customer, names, keys } = useBoardStepConversions(
+  const setActiveFocus = (next: ConversionFocus | null) => {
+    setNavState({ sourceKey: initialKey, focus: next });
+  };
+
+  const { steps, columnConversions, recruiting, customer } = useBoardStepConversions(
     board,
     scope,
     periodDays,
+    columns,
   );
 
-  // Determine the lowest-converting step among those with enough sample.
-  const lowestStep = useMemo(() => {
-    const measurable = steps.filter((s) => s.rate !== null);
-    if (measurable.length === 0) return null;
-    return measurable.reduce((min, cur) => ((cur.rate ?? 101) < (min.rate ?? 101) ? cur : min));
-  }, [steps]);
+  const ranked = useMemo(() => rankHotspots(steps, columnConversions), [steps, columnConversions]);
 
-  const activeStep = steps.find((s) => s.key === selectedStepKey) ?? lowestStep ?? steps[0] ?? null;
-
-  const personRows = useMemo(() => {
-    if (board === "recruiting") {
-      return (recruiting?.rows ?? []).map((r) => ({
-        id: r.personId,
-        name: r.name,
-        isMine: r.personId === me.personId,
-        counts: MILESTONES.map((k) => r.counts[k] ?? 0),
-      }));
+  const focusedItem = useMemo<RankedHotspotItem | null>(() => {
+    if (!activeFocus) return null;
+    if (activeFocus.kind === "milestone") {
+      const hit = ranked.find(
+        (item) =>
+          item.kind === "milestone" &&
+          item.focus.kind === "milestone" &&
+          item.focus.key === activeFocus.key,
+      );
+      if (hit) return hit;
+      const step = steps.find((s) => s.key === activeFocus.key);
+      if (!step) return null;
+      return {
+        id: `milestone:${step.key}`,
+        focus: { kind: "milestone", key: step.key },
+        kind: "milestone",
+        fromId: step.fromKey,
+        toId: step.toKey,
+        fromLabel: step.fromLabel,
+        toLabel: step.toLabel,
+        fromCount: step.fromCount,
+        toCount: step.toCount,
+        rate: step.rate,
+        display: step.display,
+        ideal: step.ideal,
+        gapBelowTarget: step.rate !== null && step.ideal !== null ? step.ideal - step.rate : null,
+        tone: step.tone,
+        severity: step.severity,
+      };
     }
-    return (customer?.rows ?? []).map((r) => ({
-      id: r.personId,
-      name: r.name,
-      isMine: r.personId === me.personId,
-      counts: CUSTOMER_MILESTONES.map((k) => r.counts[k] ?? 0),
-    }));
-  }, [board, recruiting, customer, me.personId]);
+    const hit = ranked.find(
+      (item) =>
+        item.kind === "column" &&
+        item.focus.kind === "column" &&
+        item.focus.columnId === activeFocus.columnId,
+    );
+    if (hit) return hit;
+    const col = columnConversions.get(activeFocus.columnId);
+    if (!col) return null;
+    return {
+      id: `column:${col.columnId}`,
+      focus: { kind: "column", columnId: col.columnId },
+      kind: "column",
+      fromId: col.fromColumnId,
+      toId: col.columnId,
+      fromLabel: col.fromLabel,
+      toLabel: col.toLabel,
+      fromCount: col.fromCount,
+      toCount: col.toCount,
+      rate: col.rate,
+      display: col.display,
+      ideal: col.ideal,
+      gapBelowTarget: col.rate !== null && col.ideal !== null ? col.ideal - col.rate : null,
+      tone: col.tone,
+      severity: col.severity,
+    };
+  }, [activeFocus, ranked, steps, columnConversions]);
 
-  const activeStepIndex = activeStep
-    ? Math.max(
-        0,
-        steps.findIndex((s) => s.key === activeStep.key),
-      )
-    : 0;
+  // Intermediate column steps inside a milestone segment (e.g. Contact -> Shared Story -> Opened -> First meeting).
+  const segmentSteps = useMemo(() => {
+    if (!focusedItem || focusedItem.kind !== "milestone") return [];
+    const progress = columns.filter((c) => c.kind !== "fixed");
+    const startIdx = progress.findIndex((c) => c.id === focusedItem.fromId);
+    const endIdx = progress.findIndex((c) => c.id === focusedItem.toId);
+    if (startIdx < 0 || endIdx <= startIdx + 1) return [];
+    const out = [];
+    for (let i = startIdx + 1; i <= endIdx; i += 1) {
+      const conv = columnConversions.get(progress[i].id);
+      if (conv) out.push(conv);
+    }
+    return out;
+  }, [focusedItem, columns, columnConversions]);
+
+  const contributions = useMemo<PersonContribution[]>(() => {
+    if (!focusedItem) return [];
+    const ideal = focusedItem.ideal;
+
+    const build = (
+      id: string,
+      name: string,
+      shared: boolean,
+      fromCount: number,
+      toCount: number,
+    ): PersonContribution => {
+      const rate = fromCount > 0 ? Math.min(100, Math.round((toCount / fromCount) * 100)) : null;
+      return {
+        id,
+        name,
+        isMine: id === me.personId,
+        shared,
+        fromCount,
+        toCount,
+        rate,
+        display: rate === null ? "\u2013" : `${rate}%`,
+        severity: conversionSeverity(rate, ideal),
+      };
+    };
+
+    const list: PersonContribution[] = [];
+    if (board === "recruiting") {
+      const allRows =
+        focusedItem.kind === "milestone"
+          ? [...(recruiting?.rows ?? []), ...(recruiting?.sharedRows ?? [])]
+          : (recruiting?.rows ?? []);
+      for (const r of allRows) {
+        const fromCount =
+          focusedItem.kind === "milestone"
+            ? (r.counts[focusedItem.fromId as MilestoneCode] ?? 0)
+            : (r.columnCounts?.[focusedItem.fromId] ?? 0);
+        const toCount =
+          focusedItem.kind === "milestone"
+            ? (r.counts[focusedItem.toId as MilestoneCode] ?? 0)
+            : (r.columnCounts?.[focusedItem.toId] ?? 0);
+        if (fromCount === 0 && toCount === 0 && r.personId !== me.personId) continue;
+        list.push(build(r.personId, r.name, r.shared, fromCount, toCount));
+      }
+    } else {
+      const allRows =
+        focusedItem.kind === "milestone"
+          ? [...(customer?.rows ?? []), ...(customer?.sharedRows ?? [])]
+          : (customer?.rows ?? []);
+      for (const r of allRows) {
+        const fromCount =
+          focusedItem.kind === "milestone"
+            ? (r.counts[focusedItem.fromId as CustomerMilestone] ?? 0)
+            : (r.columnCounts?.[focusedItem.fromId] ?? 0);
+        const toCount =
+          focusedItem.kind === "milestone"
+            ? (r.counts[focusedItem.toId as CustomerMilestone] ?? 0)
+            : (r.columnCounts?.[focusedItem.toId] ?? 0);
+        if (fromCount === 0 && toCount === 0 && r.personId !== me.personId) continue;
+        list.push(build(r.personId, r.name, Boolean(r.shared), fromCount, toCount));
+      }
+    }
+
+    // Sort people with activity by lowest conversion first (highest coaching priority), then highest volume.
+    return list.sort((a, b) => {
+      const aHas = a.fromCount > 0 ? 0 : 1;
+      const bHas = b.fromCount > 0 ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      if (a.rate !== null && b.rate !== null && a.rate !== b.rate) return a.rate - b.rate;
+      if (b.fromCount !== a.fromCount) return b.fromCount - a.fromCount;
+      return Number(b.isMine) - Number(a.isMine);
+    });
+  }, [focusedItem, board, recruiting, customer, me.personId]);
+
+  const boardName = board === "customer" ? "Customer" : "Recruiting";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Flame className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span>{board === "customer" ? "Customer" : "Recruiting"} conversion hotspots</span>
-          </DialogTitle>
-          <DialogDescription>
-            Step-to-step conversion rates and per-person breakdown. Percentages show “–” when sample
-            size is below {MIN_SAMPLE}.
-          </DialogDescription>
+          {focusedItem ? (
+            <>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setActiveFocus(null)}
+                  className="-ml-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  All hotspots
+                </Button>
+              </div>
+              <DialogTitle className="flex flex-wrap items-center gap-2">
+                <span>
+                  {focusedItem.fromLabel} → {focusedItem.toLabel}
+                </span>
+                <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {focusedItem.kind === "milestone" ? "Milestone" : "Step"}
+                </span>
+              </DialogTitle>
+              <DialogDescription>
+                How this conversion came together and each person’s contribution in the selected
+                timeframe.
+              </DialogDescription>
+            </>
+          ) : (
+            <>
+              <DialogTitle className="flex items-center gap-2">
+                <Flame className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>{boardName} hotspots</span>
+              </DialogTitle>
+              <DialogDescription>
+                Areas for improvement ranked from worst to best. Select any step or milestone to see
+                the breakdown.
+              </DialogDescription>
+            </>
+          )}
         </DialogHeader>
 
         {/* Period switcher */}
@@ -132,145 +312,302 @@ export function HotspotsDialog({
           </div>
         </div>
 
-        {/* Step cards */}
-        <div className="grid gap-2 sm:grid-cols-3">
-          {steps.map((step) => {
-            const isSelected = activeStep?.key === step.key;
-            const isDropOff = lowestStep?.key === step.key && (step.rate ?? 100) < 50;
-            return (
-              <button
-                key={step.key}
-                type="button"
-                onClick={() =>
-                  setStepSelection({
-                    focusProp: focusStepKey ?? null,
-                    key: step.key,
-                  })
-                }
-                className={cn(
-                  "flex flex-col gap-1 rounded-xl border p-3 text-left transition-colors",
-                  isSelected
-                    ? "border-primary bg-primary-soft/40"
-                    : "border-line bg-surface hover:bg-surface-2",
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                  <span>{step.fromLabel}</span>
-                  <ArrowRight className="h-3 w-3 shrink-0" />
-                  <span>{step.toLabel}</span>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xl font-semibold tabular-nums text-foreground">
-                      {step.display}
-                    </span>
-                    {isDropOff ? <ToneChip tone="warn">Hotspot</ToneChip> : null}
-                  </div>
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {step.toCount} / {step.fromCount}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Hotspot insight summary */}
-        <div className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs text-muted-foreground">
-          {board === "recruiting" && recruiting?.gap ? (
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1.5 font-medium text-foreground">
-                <TrendingDown className="h-3.5 w-3.5 text-warn-ink" />
-                <span>
-                  Biggest drop-off: {names.name(recruiting.gap.from)} →{" "}
-                  {names.name(recruiting.gap.to)}
-                </span>
-              </div>
-              {recruiting.tip ? <p>{recruiting.tip}</p> : null}
-            </div>
-          ) : lowestStep ? (
-            <div className="flex items-center gap-1.5">
-              <TrendingDown className="h-3.5 w-3.5 shrink-0 text-warn-ink" />
-              <span>
-                Lowest step in this period:{" "}
-                <strong className="font-medium text-foreground">
-                  {lowestStep.fromLabel} → {lowestStep.toLabel} ({lowestStep.display})
-                </strong>
-                . Focus follow-ups on moving cards past {lowestStep.fromLabel}.
-              </span>
-            </div>
-          ) : (
-            <p className="text-muted-foreground">
-              Not enough contacts yet (need at least {MIN_SAMPLE} at a step) to flag a drop-off
-              hotspot.
-            </p>
-          )}
-        </div>
-
-        {/* Per-person breakdown */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Per-person breakdown
-            </h3>
-            {activeStep ? (
-              <span className="text-xs text-muted-foreground">
-                Showing {activeStep.fromLabel} → {activeStep.toLabel}
-              </span>
-            ) : null}
-          </div>
-
-          {personRows.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line p-4 text-center text-xs text-muted-foreground">
-              No individual breakdown available in this scope.
-            </p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-line">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-line bg-surface-2/60 text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Person</th>
-                    {keys.map((k) => (
-                      <th key={k} className="px-2 py-2 text-right font-medium tabular-nums">
-                        {names.name(k)}
-                      </th>
-                    ))}
-                    <th className="px-3 py-2 text-right font-medium">Step rate</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line-2">
-                  {personRows.map((row) => {
-                    const fromVal = row.counts[activeStepIndex] ?? 0;
-                    const toVal = row.counts[activeStepIndex + 1] ?? 0;
-                    const { display } = formatConversionRate(fromVal, toVal);
-                    return (
-                      <tr key={row.id} className="bg-surface">
-                        <td className="px-3 py-2 font-medium text-foreground">
-                          <Sensitive kind="name">{row.name}</Sensitive>
-                          {row.isMine ? (
-                            <span className="ml-1.5 text-[10px] text-muted-foreground">(you)</span>
-                          ) : null}
-                        </td>
-                        {row.counts.map((cnt, idx) => (
-                          <td
-                            key={keys[idx]}
-                            className="px-2 py-2 text-right tabular-nums text-muted-foreground"
-                          >
-                            {cnt}
-                          </td>
-                        ))}
-                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">
-                          {display}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        {focusedItem ? (
+          <BreakdownView
+            item={focusedItem}
+            segmentSteps={segmentSteps}
+            contributions={contributions}
+            periodLabel={PERIOD_LABEL[periodDays]}
+            onSelectColumn={(columnId) => setActiveFocus({ kind: "column", columnId })}
+          />
+        ) : (
+          <HotspotsRankedList items={ranked} onSelect={(focus) => setActiveFocus(focus)} />
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function targetDeltaText(item: Pick<RankedHotspotItem, "rate" | "ideal" | "gapBelowTarget">) {
+  if (item.ideal == null) return "No target set";
+  if (item.rate == null) return `Target ${item.ideal}%`;
+  const gap = item.gapBelowTarget ?? item.ideal - item.rate;
+  if (gap <= 0) return `Target ${item.ideal}% · On target`;
+  return `Target ${item.ideal}% · ${gap} pts below`;
+}
+
+function HotspotsRankedList({
+  items,
+  onSelect,
+}: {
+  items: readonly RankedHotspotItem[];
+  onSelect: (focus: ConversionFocus) => void;
+}) {
+  if (items.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed border-line p-6 text-center text-xs text-muted-foreground">
+        No conversion steps available yet for this board.
+      </p>
+    );
+  }
+
+  return (
+    <ol className="grid gap-2" aria-label="Hotspots ranked worst to best">
+      {items.map((item, idx) => {
+        const hasGlow = item.severity > 0;
+        const glowStyle = hasGlow ? conversionGlowStyle(item.severity) : undefined;
+        return (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(item.focus)}
+              data-hotspot-id={item.id}
+              data-conversion-severity={item.severity}
+              style={glowStyle}
+              className={cn(
+                "group flex w-full items-center gap-3 rounded-xl border bg-surface px-3.5 py-2.5 text-left transition-[border-color,box-shadow,background-color] hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-ring",
+                hasGlow ? "border-[1.5px] conversion-glow-col" : "border-line",
+              )}
+            >
+              <span className="w-5 shrink-0 text-center text-xs font-semibold tabular-nums text-muted-foreground">
+                {idx + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                  <span className="truncate">{item.fromLabel}</span>
+                  <ArrowRight
+                    className="h-3 w-3 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{item.toLabel}</span>
+                  <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    {item.kind === "milestone" ? "Milestone" : "Step"}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted-foreground tabular-nums">
+                  <span>
+                    {item.toCount} of {item.fromCount} moved forward
+                  </span>
+                  <span>·</span>
+                  <span>{targetDeltaText(item)}</span>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span
+                  style={glowStyle}
+                  className={cn(
+                    "text-base font-bold tabular-nums",
+                    hasGlow ? "conversion-pct-tinted" : "text-foreground",
+                  )}
+                >
+                  {item.display}
+                </span>
+                <ChevronRight
+                  className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </div>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function BreakdownView({
+  item,
+  segmentSteps,
+  contributions,
+  periodLabel,
+  onSelectColumn,
+}: {
+  item: RankedHotspotItem;
+  segmentSteps: readonly {
+    columnId: string;
+    fromLabel: string;
+    toLabel: string;
+    fromCount: number;
+    toCount: number;
+    display: string;
+    severity: number;
+  }[];
+  contributions: readonly PersonContribution[];
+  periodLabel: string;
+  onSelectColumn: (columnId: string) => void;
+}) {
+  const hasGlow = item.severity > 0;
+  const glowStyle = hasGlow ? conversionGlowStyle(item.severity) : undefined;
+  const remaining = Math.max(0, item.fromCount - item.toCount);
+  const rawPct =
+    item.fromCount > 0 ? Math.min(100, Math.round((item.toCount / item.fromCount) * 100)) : 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* How this number came together */}
+      <section
+        aria-label="How this conversion came together"
+        style={glowStyle}
+        className={cn(
+          "flex flex-col gap-3 rounded-xl border bg-surface p-3.5",
+          hasGlow ? "border-[1.5px] conversion-glow-col" : "border-line",
+        )}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2.5">
+            <span
+              style={glowStyle}
+              className={cn(
+                "text-2xl font-bold tabular-nums tracking-tight",
+                hasGlow ? "conversion-pct-tinted" : "text-foreground",
+              )}
+            >
+              {item.display}
+            </span>
+            <span className="text-xs text-muted-foreground">{targetDeltaText(item)}</span>
+          </div>
+          <span className="text-xs tabular-nums text-muted-foreground">Last {periodLabel}</span>
+        </div>
+
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          <strong className="font-semibold tabular-nums text-foreground">{item.toCount}</strong> of{" "}
+          <strong className="font-semibold tabular-nums text-foreground">{item.fromCount}</strong>{" "}
+          contacts who reached{" "}
+          <strong className="font-medium text-foreground">{item.fromLabel}</strong> moved forward to{" "}
+          <strong className="font-medium text-foreground">{item.toLabel}</strong>
+          {remaining > 0 ? (
+            <>
+              {" "}
+              (<span className="tabular-nums">{remaining}</span> haven’t moved past {item.fromLabel}{" "}
+              yet).
+            </>
+          ) : (
+            "."
+          )}
+          {item.kind === "milestone" && item.rate === null ? (
+            <span className="mt-1 block text-[11px] text-muted-foreground">
+              Milestone percentages show “–” until at least {MIN_SAMPLE} contacts reach{" "}
+              {item.fromLabel}.
+            </span>
+          ) : null}
+        </p>
+
+        {/* Visual bar with target marker */}
+        <div className="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
+          <div
+            className="h-full rounded-full bg-primary transition-all"
+            style={{ width: `${rawPct}%` }}
+          />
+          {item.ideal != null ? (
+            <div
+              title={`Target ${item.ideal}%`}
+              className="absolute inset-y-0 w-0.5 bg-foreground/70"
+              style={{ left: `${Math.min(100, item.ideal)}%` }}
+            />
+          ) : null}
+        </div>
+
+        {/* Intermediate steps inside a milestone segment */}
+        {segmentSteps.length > 0 ? (
+          <div className="flex flex-col gap-1.5 border-t border-line-2 pt-2.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Steps inside this milestone
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {segmentSteps.map((s) => {
+                const sGlow = s.severity > 0 ? conversionGlowStyle(s.severity) : undefined;
+                return (
+                  <button
+                    key={s.columnId}
+                    type="button"
+                    onClick={() => onSelectColumn(s.columnId)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-2/60 px-2 py-1 text-[11.5px] transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="text-muted-foreground">{s.toLabel}</span>
+                    <span
+                      style={sGlow}
+                      className={cn(
+                        "font-bold tabular-nums",
+                        sGlow ? "conversion-pct-tinted" : "text-foreground",
+                      )}
+                    >
+                      {s.display}
+                    </span>
+                    <span className="text-[10.5px] tabular-nums text-muted-foreground">
+                      ({s.toCount}/{s.fromCount})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Per-person contribution */}
+      <section aria-label="Each person's contribution" className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Each person’s contribution
+        </h3>
+
+        {contributions.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-line p-4 text-center text-xs text-muted-foreground">
+            No individual activity recorded here in the last {periodLabel}.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-line">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-line bg-surface-2/60 text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Person</th>
+                  <th className="px-2.5 py-2 text-right font-medium tabular-nums">
+                    {item.fromLabel}
+                  </th>
+                  <th className="px-2.5 py-2 text-right font-medium tabular-nums">
+                    {item.toLabel}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">Rate</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-2">
+                {contributions.map((row) => {
+                  const rowGlow = row.severity > 0 ? conversionGlowStyle(row.severity) : undefined;
+                  return (
+                    <tr key={row.id} className="bg-surface">
+                      <td className="px-3 py-2 font-medium text-foreground">
+                        <Sensitive kind="name">{row.name}</Sensitive>
+                        {row.isMine ? (
+                          <span className="ml-1.5 text-[10px] text-muted-foreground">(you)</span>
+                        ) : null}
+                        {row.shared ? (
+                          <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            Shared
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-2.5 py-2 text-right tabular-nums text-muted-foreground">
+                        {row.fromCount}
+                      </td>
+                      <td className="px-2.5 py-2 text-right tabular-nums text-muted-foreground">
+                        {row.toCount}
+                      </td>
+                      <td
+                        style={rowGlow}
+                        className={cn(
+                          "px-3 py-2 text-right font-semibold tabular-nums",
+                          rowGlow ? "conversion-pct-tinted" : "text-foreground",
+                        )}
+                      >
+                        {row.display}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

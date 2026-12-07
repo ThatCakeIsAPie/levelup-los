@@ -99,6 +99,7 @@ export function BoardView({
   stepConversions,
   columnConversions,
   onClickConversion,
+  onClickColumnConversion,
   onOpenCard,
   children,
 }: {
@@ -120,8 +121,10 @@ export function BoardView({
   stepConversions?: StepConversion[];
   /** Previous-column conversions shown directly above each progress column. */
   columnConversions?: ReadonlyMap<string, ColumnConversion>;
-  /** Called when clicking a milestone conversion badge. */
+  /** Called when clicking a milestone conversion percentage. */
   onClickConversion?: (stepKey: string) => void;
+  /** Called when clicking a column conversion percentage. */
+  onClickColumnConversion?: (columnId: string) => void;
   /** Optional controlled handler for opening unified CardSheet from parent. */
   onOpenCard?: (card: BoardCard, columnLabel: string) => void;
   /** Dialogs the mover needs (rendered once). */
@@ -256,6 +259,7 @@ export function BoardView({
                 milestoneConversion={milestoneStepByTarget.get(band.milestone)}
                 columnConversions={columnConversions}
                 onClickConversion={onClickConversion}
+                onClickColumnConversion={onClickColumnConversion}
                 ctx={ctx}
               />
             ))}
@@ -296,6 +300,7 @@ export function BoardView({
                   isThisMonth={isThisMonth}
                   registered={shown.registered}
                   columnConversion={columnConversions?.get(col.column.id)}
+                  onClickColumnConversion={onClickColumnConversion}
                   ctx={ctx}
                 />
               )),
@@ -340,7 +345,7 @@ function MilestoneConversionBadge({
       aria-label={`${step.fromLabel} to ${step.toLabel} conversion: ${step.display}`}
       title={`${step.fromLabel} → ${step.toLabel}: ${step.display} (${step.toCount}/${step.fromCount})${idealSuffix}`}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[12px] font-bold tabular-nums tracking-tight transition-opacity hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+        "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] font-bold tabular-nums tracking-tight transition-opacity hover:underline focus-visible:outline-2 focus-visible:outline-ring",
         tinted ? "conversion-pct-tinted" : "text-muted-foreground hover:text-foreground",
       )}
       style={tinted ? conversionGlowStyle(step.severity) : undefined}
@@ -356,26 +361,35 @@ function MilestoneConversionBadge({
 }
 
 /**
- * Previous-column conversion percentage centered directly above each progress column.
+ * Clickable previous-column conversion percentage centered directly above each progress column.
  * Borderless text — the glowing outline wraps the column box itself.
  */
-function ColumnConversionBadge({ conv }: { conv: ColumnConversion }) {
+function ColumnConversionBadge({
+  conv,
+  onClick,
+}: {
+  conv: ColumnConversion;
+  onClick?: () => void;
+}) {
   const idealSuffix = conv.ideal != null ? ` · Ideal ${conv.ideal}%` : "";
   const tinted = conv.severity > 0;
   return (
-    <span
+    <button
+      type="button"
+      onClick={onClick}
       data-column-conversion={conv.columnId}
       data-conversion-tone={conv.tone}
       data-conversion-severity={conv.severity}
+      aria-label={`${conv.fromLabel} to ${conv.toLabel} conversion: ${conv.display}`}
       title={`${conv.fromLabel} → ${conv.toLabel}: ${conv.display} (${conv.toCount}/${conv.fromCount})${idealSuffix}`}
       style={tinted ? conversionGlowStyle(conv.severity) : undefined}
       className={cn(
-        "inline-flex h-5 shrink-0 items-center px-1 text-[11.5px] font-bold tabular-nums tracking-tight",
-        tinted ? "conversion-pct-tinted" : "text-muted-foreground",
+        "inline-flex h-5 shrink-0 cursor-pointer items-center rounded px-1 text-[11.5px] font-bold tabular-nums tracking-tight transition-opacity hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+        tinted ? "conversion-pct-tinted" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {conv.display}
-    </span>
+    </button>
   );
 }
 
@@ -465,6 +479,7 @@ function DesktopBand({
   milestoneConversion,
   columnConversions,
   onClickConversion,
+  onClickColumnConversion,
   ctx,
 }: {
   band: BoardBand<string>;
@@ -474,6 +489,7 @@ function DesktopBand({
   milestoneConversion?: StepConversion;
   columnConversions?: ReadonlyMap<string, ColumnConversion>;
   onClickConversion?: (stepKey: string) => void;
+  onClickColumnConversion?: (columnId: string) => void;
   ctx: CardCtx;
 }) {
   const m = band.milestone;
@@ -526,7 +542,12 @@ function DesktopBand({
             <div key={col.column.id} className="flex flex-col gap-1.5">
               {showColRates ? (
                 <div className="flex h-5 items-center justify-center">
-                  {colConv ? <ColumnConversionBadge conv={colConv} /> : null}
+                  {colConv ? (
+                    <ColumnConversionBadge
+                      conv={colConv}
+                      onClick={() => onClickColumnConversion?.(colConv.columnId)}
+                    />
+                  ) : null}
                 </div>
               ) : null}
               <DesktopColumn
@@ -922,6 +943,7 @@ function PhoneColumn({
   isThisMonth,
   registered,
   columnConversion,
+  onClickColumnConversion,
   ctx,
 }: {
   band: string;
@@ -930,6 +952,7 @@ function PhoneColumn({
   isThisMonth: boolean;
   registered: PipelineBoard<string>["registered"];
   columnConversion?: ColumnConversion;
+  onClickColumnConversion?: (columnId: string) => void;
   ctx: CardCtx;
 }) {
   const navigate = useNavigate();
@@ -945,7 +968,10 @@ function PhoneColumn({
     <div className="flex w-[84%] flex-none snap-start flex-col gap-1">
       {columnConversion ? (
         <div className="flex h-5 items-center justify-center">
-          <ColumnConversionBadge conv={columnConversion} />
+          <ColumnConversionBadge
+            conv={columnConversion}
+            onClick={() => onClickColumnConversion?.(columnConversion.columnId)}
+          />
         </div>
       ) : (
         <div className="h-5" aria-hidden="true" />

@@ -710,6 +710,57 @@ export function countColumnProgress<B extends string>(
   return out;
 }
 
+/**
+ * Per-owner monotonic column reach counts for `[from, to]`.
+ * Uses the exact same progress rules as `countColumnProgress` so individual
+ * rows explain how the overall column conversion came together.
+ */
+export function countColumnProgressByOwner(
+  moves: readonly {
+    personId: string;
+    ownerId: string;
+    to: string;
+    milestone: string;
+    movedAt: string;
+  }[],
+  columns: readonly PipelineColumn<string>[],
+  ownerIds: readonly string[],
+  from: string,
+  to: string,
+): Map<string, Record<string, number>> {
+  const progress = columns.filter((c) => c.kind !== "fixed");
+  const ids = new Set(progress.map((c) => c.id));
+  const pos = new Map(progress.map((c, i) => [c.id, i] as const));
+  const allowed = new Set(ownerIds);
+  const byOwner = new Map<string, Map<string, number>>();
+  for (const id of ownerIds) byOwner.set(id, new Map());
+
+  for (const m of moves) {
+    if (!allowed.has(m.ownerId)) continue;
+    const d = dayOf(m.movedAt);
+    if (d < from || d > to) continue;
+    const colId = ids.has(m.to) ? m.to : ids.has(m.milestone) ? m.milestone : null;
+    if (!colId) continue;
+    const p = pos.get(colId);
+    if (p === undefined) continue;
+    const ownerMax = byOwner.get(m.ownerId)!;
+    if (p > (ownerMax.get(m.personId) ?? -1)) ownerMax.set(m.personId, p);
+  }
+
+  const out = new Map<string, Record<string, number>>();
+  for (const id of ownerIds) {
+    const ownerMax = byOwner.get(id)!;
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < progress.length; i++) {
+      let n = 0;
+      for (const p of ownerMax.values()) if (p >= i) n++;
+      counts[progress[i].id] = n;
+    }
+    out.set(id, counts);
+  }
+  return out;
+}
+
 export interface BandBreakdown {
   band: StepBand;
   /** People who reached the band's milestone in the period. */
