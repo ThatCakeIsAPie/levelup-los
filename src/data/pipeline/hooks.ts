@@ -35,6 +35,7 @@ import {
   canSeeStatsOf,
   chainOf,
   chainSteps,
+  countColumnProgress,
   countReaches,
   countReachesByOwner,
   daysInColumn,
@@ -864,6 +865,8 @@ export interface PipelineConversions {
   targets: ConversionTargets;
   rows: HotspotRow[];
   sharedRows: HotspotRow[];
+  /** Distinct contacts reaching each non-fixed progress column (or past it) in the period. */
+  columnCounts: Record<string, number>;
   /**
    * Per step between milestones (as `stats`): of those who stopped there in
    * the period, how many became referral sources (passed on names instead).
@@ -979,6 +982,7 @@ export function usePipelineConversions(
     const sharedRows = sharers
       .filter((id) => perSharer.has(id))
       .map((id) => rowFor(id, perSharer.get(id)!, true));
+    const columnCounts = countColumnProgress(moves, columns, allowedOwners, from, to);
     const stall = gap ? breakdowns.find((b) => b.band === gap.from) : undefined;
     return {
       from,
@@ -991,6 +995,7 @@ export function usePipelineConversions(
       targets,
       rows,
       sharedRows,
+      columnCounts,
       referralSources: referralSourcesByStep(moves, reaches, allowedOwners, from, to, MILESTONES),
     };
   }, [

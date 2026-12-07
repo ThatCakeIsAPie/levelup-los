@@ -34,6 +34,7 @@ import {
   chainOf,
   chainSteps,
   columnsFor,
+  countColumnProgress,
   countReaches,
   countReachesByOwner,
   dayOf,
@@ -541,6 +542,8 @@ export interface CustomerFunnel {
   rows: CustomerHotspotRow[];
   /** Shared per-person rows (loaded via `customer_person_counts` in Supabase mode). */
   sharedRows: CustomerHotspotRow[];
+  /** Distinct contacts reaching each non-fixed progress column (or past it) in the period. */
+  columnCounts: Record<string, number>;
   /** Contacts moved to Referral source in the period (they passed on names instead of buying). */
   referralSources: number;
   /** Per milestone transition: how many stopped there and became referral sources. */
@@ -598,6 +601,7 @@ export function useCustomerFunnel(scope: PipelineScope, periodDays: number): Cus
   const chatPeople = useChatPeople();
   const viewer = useViewer();
   const privacy = useUplinePrivacyMap();
+  const columns = useCustomerColumns(opt?.leaderId);
   const today = localDate();
   const from = localDate(subDays(new Date(), periodDays - 1));
   const sharers = useMemo(
@@ -657,8 +661,10 @@ export function useCustomerFunnel(scope: PipelineScope, periodDays: number): Cus
       personId: m.entryId,
       ownerId: m.ownerId,
       to: m.to,
+      milestone: m.band,
       movedAt: m.movedAt,
     }));
+    const columnCounts = countColumnProgress(moveLikes, columns, allowedOwners, from, today);
     const referralSources = newReferralSources(moveLikes, allowedOwners, from, today, dayOf);
     const byStep = referralSourcesByStep(
       moveLikes,
@@ -675,10 +681,24 @@ export function useCustomerFunnel(scope: PipelineScope, periodDays: number): Cus
       rates,
       rows,
       sharedRows,
+      columnCounts,
       referralSources,
       referralSourcesByStep: byStep,
     };
-  }, [opt, viewer, privacy, moves, shares, sharers, remoteShared, people, chatPeople, from, today]);
+  }, [
+    opt,
+    viewer,
+    privacy,
+    moves,
+    columns,
+    shares,
+    sharers,
+    remoteShared,
+    people,
+    chatPeople,
+    from,
+    today,
+  ]);
 }
 
 /** Alias for `useCustomerFunnel` (inline milestone conversions & hotspots on Customer Pipeline). */

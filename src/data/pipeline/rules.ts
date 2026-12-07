@@ -665,6 +665,48 @@ export function biggestGap(stats: TransitionStat[]): TransitionStat | null {
   return worst;
 }
 
+/**
+ * Distinct contacts in `owners` reaching each non-fixed progress column (or past it)
+ * during `[from, to]`. Monotonic left-to-right across the board's progress columns.
+ */
+export function countColumnProgress<B extends string>(
+  moves: readonly {
+    personId: string;
+    ownerId: string;
+    to: string;
+    milestone: B;
+    movedAt: string;
+  }[],
+  columns: readonly PipelineColumn<B>[],
+  owners: ReadonlySet<string> | null,
+  from: string,
+  to: string,
+): Record<string, number> {
+  const progress = columns.filter((c) => c.kind !== "fixed");
+  const ids = new Set(progress.map((c) => c.id));
+  const pos = new Map(progress.map((c, i) => [c.id, i] as const));
+  const maxPos = new Map<string, number>();
+
+  for (const m of moves) {
+    if (owners && !owners.has(m.ownerId)) continue;
+    const d = dayOf(m.movedAt);
+    if (d < from || d > to) continue;
+    const colId = ids.has(m.to) ? m.to : ids.has(m.milestone) ? m.milestone : null;
+    if (!colId) continue;
+    const p = pos.get(colId);
+    if (p === undefined) continue;
+    if (p > (maxPos.get(m.personId) ?? -1)) maxPos.set(m.personId, p);
+  }
+
+  const out: Record<string, number> = {};
+  for (let i = 0; i < progress.length; i++) {
+    let n = 0;
+    for (const p of maxPos.values()) if (p >= i) n++;
+    out[progress[i].id] = n;
+  }
+  return out;
+}
+
 export interface BandBreakdown {
   band: StepBand;
   /** People who reached the band's milestone in the period. */

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, CalendarClock, ClockAlert, Flag, Plus, X } from "lucide-react";
+import { CalendarClock, ClockAlert, Flag, Plus, X } from "lucide-react";
 import {
   PersonAvatar,
   RatingChip,
@@ -30,7 +30,7 @@ import {
   type RegisteredCard,
 } from "@/data";
 import { CardSheet } from "./CardSheet";
-import type { StepConversion } from "./stepConversions";
+import type { ColumnConversion, ConversionOutlineTone, StepConversion } from "./stepConversions";
 import { useMoveCard } from "./useMoveCard";
 import { useBoardDrag, type DragInfo } from "./useBoardDrag";
 import { CardReferralLines } from "./Referrals";
@@ -97,6 +97,7 @@ export function BoardView({
   readOnly = false,
   onAddCard,
   stepConversions,
+  columnConversions,
   onClickConversion,
   onOpenCard,
   children,
@@ -115,9 +116,11 @@ export function BoardView({
   readOnly?: boolean;
   /** Opens the per-column '+' contact picker dialog. */
   onAddCard?: (column: { id: string; label: string }) => void;
-  /** Step-to-step conversion chips rendered between milestones (F11). */
+  /** Milestone-to-milestone conversions shown on milestone category headers (F11). */
   stepConversions?: StepConversion[];
-  /** Called when clicking an inline conversion chip. */
+  /** Previous-column conversions shown directly above each progress column. */
+  columnConversions?: ReadonlyMap<string, ColumnConversion>;
+  /** Called when clicking a milestone conversion badge. */
   onClickConversion?: (stepKey: string) => void;
   /** Optional controlled handler for opening unified CardSheet from parent. */
   onOpenCard?: (card: BoardCard, columnLabel: string) => void;
@@ -226,10 +229,13 @@ export function BoardView({
   };
   const isThisMonth = monthOf(localDate()) === month;
   const label = def.kind === "customer" ? "Customer pipeline board" : "Pipeline board";
-  const milestoneOrder = useMemo(
-    () => def.bands.filter((b) => b.kind === "milestone").map((b) => b.id),
-    [def],
-  );
+  const milestoneStepByTarget = useMemo(() => {
+    const map = new Map<string, StepConversion>();
+    for (const step of stepConversions ?? []) {
+      map.set(step.toKey, step);
+    }
+    return map;
+  }, [stepConversions]);
 
   return (
     <>
@@ -240,28 +246,19 @@ export function BoardView({
           aria-label={label}
         >
           <div className="flex w-max items-start gap-3.5">
-            {shown.bands.map((band) => {
-              const mIdx = milestoneOrder.indexOf(band.milestone);
-              const chipStep =
-                mIdx >= 0 && mIdx < milestoneOrder.length - 1 ? stepConversions?.[mIdx] : undefined;
-              return (
-                <div key={band.milestone} className="flex items-start gap-3">
-                  <DesktopBand
-                    band={band}
-                    month={month}
-                    isThisMonth={isThisMonth}
-                    registered={shown.registered}
-                    ctx={ctx}
-                  />
-                  {chipStep ? (
-                    <InlineConversionChip
-                      step={chipStep}
-                      onClick={() => onClickConversion?.(chipStep.key)}
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
+            {shown.bands.map((band) => (
+              <DesktopBand
+                key={band.milestone}
+                band={band}
+                month={month}
+                isThisMonth={isThisMonth}
+                registered={shown.registered}
+                milestoneConversion={milestoneStepByTarget.get(band.milestone)}
+                columnConversions={columnConversions}
+                onClickConversion={onClickConversion}
+                ctx={ctx}
+              />
+            ))}
           </div>
         </div>
       ) : (
@@ -272,7 +269,7 @@ export function BoardView({
               aria-label="Step conversions"
             >
               {stepConversions.map((step) => (
-                <InlineConversionChip
+                <MilestoneConversionBadge
                   key={step.key}
                   step={step}
                   compact
@@ -298,6 +295,7 @@ export function BoardView({
                   month={month}
                   isThisMonth={isThisMonth}
                   registered={shown.registered}
+                  columnConversion={columnConversions?.get(col.column.id)}
                   ctx={ctx}
                 />
               )),
@@ -318,8 +316,22 @@ export function BoardView({
   );
 }
 
-/** Inline step-to-step conversion chip between milestones (F11). */
-function InlineConversionChip({
+/**
+ * Conversion outline styling against ideal target:
+ *  - ideal (at or above target): no outline
+ *  - warn  (below ideal, above half ideal): light orange outline
+ *  - bad   (at or below half ideal): red outline
+ *  - none  (no sample / no target): subtle neutral
+ */
+const CONVERSION_TONE_CLASS: Record<ConversionOutlineTone, string> = {
+  ideal: "border border-transparent bg-surface-2/80 text-foreground hover:bg-surface-2",
+  warn: "border-2 border-warn bg-warn-soft/25 text-warn-ink hover:bg-warn-soft/40",
+  bad: "border-2 border-bad bg-bad-soft/20 text-bad hover:bg-bad-soft/35",
+  none: "border border-transparent bg-surface-2/60 text-muted-foreground hover:bg-surface-2",
+};
+
+/** Clickable milestone conversion badge shown on each milestone category header (F11). */
+function MilestoneConversionBadge({
   step,
   compact = false,
   onClick,
@@ -328,25 +340,44 @@ function InlineConversionChip({
   compact?: boolean;
   onClick: () => void;
 }) {
+  const idealSuffix = step.ideal != null ? ` · Ideal ${step.ideal}%` : "";
   return (
     <button
       type="button"
       onClick={onClick}
+      data-conversion-tone={step.tone}
       aria-label={`${step.fromLabel} to ${step.toLabel} conversion: ${step.display}`}
-      title={`${step.fromLabel} → ${step.toLabel} (${step.toCount}/${step.fromCount})`}
+      title={`${step.fromLabel} → ${step.toLabel}: ${step.display} (${step.toCount}/${step.fromCount})${idealSuffix}`}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-semibold tabular-nums text-foreground shadow-xs transition-colors hover:border-primary hover:bg-primary-soft/50 focus-visible:outline-2 focus-visible:outline-ring",
-        !compact && "mt-9 self-start",
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+        CONVERSION_TONE_CLASS[step.tone],
       )}
     >
       {compact ? (
         <span className="max-w-[116px] truncate text-[10.5px] font-normal text-muted-foreground">
-          {step.fromLabel}
+          {step.toLabel}
         </span>
       ) : null}
       <span>{step.display}</span>
-      <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
     </button>
+  );
+}
+
+/** Previous-column conversion percentage shown directly above each progress column. */
+function ColumnConversionBadge({ conv }: { conv: ColumnConversion }) {
+  const idealSuffix = conv.ideal != null ? ` · Ideal ${conv.ideal}%` : "";
+  return (
+    <span
+      data-column-conversion={conv.columnId}
+      data-conversion-tone={conv.tone}
+      title={`${conv.fromLabel} → ${conv.toLabel}: ${conv.display} (${conv.toCount}/${conv.fromCount})${idealSuffix}`}
+      className={cn(
+        "inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold tabular-nums",
+        CONVERSION_TONE_CLASS[conv.tone],
+      )}
+    >
+      {conv.display}
+    </span>
   );
 }
 
@@ -433,12 +464,18 @@ function DesktopBand({
   month,
   isThisMonth,
   registered,
+  milestoneConversion,
+  columnConversions,
+  onClickConversion,
   ctx,
 }: {
   band: BoardBand<string>;
   month: string;
   isThisMonth: boolean;
   registered: PipelineBoard<string>["registered"];
+  milestoneConversion?: StepConversion;
+  columnConversions?: ReadonlyMap<string, ColumnConversion>;
+  onClickConversion?: (stepKey: string) => void;
   ctx: CardCtx;
 }) {
   const m = band.milestone;
@@ -447,11 +484,18 @@ function DesktopBand({
   const yours = regList
     ? registered.cards.filter((r) => ctx.isMine(r.ownerId)).length
     : band.columns.reduce((n, c) => n + c.cards.filter((x) => ctx.isMine(x.ownerId)).length, 0);
+  const showColRates = band.columns.some((c) => columnConversions?.has(c.column.id));
   return (
     <section className="grid gap-2" aria-label={`${bandLabel(ctx.def, m)} band`}>
-      <header className="flex items-center gap-2 px-0.5 text-[12.5px]">
+      <header className="flex min-h-6 items-center gap-2 px-0.5 text-[12.5px]">
         <BandBadge def={ctx.def} band={m} />
         <b>{bandLabel(ctx.def, m)}</b>
+        {milestoneConversion ? (
+          <MilestoneConversionBadge
+            step={milestoneConversion}
+            onClick={() => onClickConversion?.(milestoneConversion.key)}
+          />
+        ) : null}
         <span className="text-[11.5px] text-muted-foreground">
           {regList
             ? `${band.count} ${isThisMonth ? "this month" : `in ${monthName(month, "short")}`}`
@@ -467,16 +511,25 @@ function DesktopBand({
           kind === "outcome" ? "border border-dashed border-line" : "bg-surface-2",
         )}
       >
-        {band.columns.map((col) => (
-          <DesktopColumn
-            key={col.column.id}
-            col={col}
-            month={month}
-            isThisMonth={isThisMonth}
-            registered={registered}
-            ctx={ctx}
-          />
-        ))}
+        {band.columns.map((col) => {
+          const colConv = columnConversions?.get(col.column.id);
+          return (
+            <div key={col.column.id} className="flex flex-col gap-1.5">
+              {showColRates ? (
+                <div className="flex h-6 items-center justify-center">
+                  {colConv ? <ColumnConversionBadge conv={colConv} /> : null}
+                </div>
+              ) : null}
+              <DesktopColumn
+                col={col}
+                month={month}
+                isThisMonth={isThisMonth}
+                registered={registered}
+                ctx={ctx}
+              />
+            </div>
+          );
+        })}
       </div>
     </section>
   );
@@ -850,6 +903,7 @@ function PhoneColumn({
   month,
   isThisMonth,
   registered,
+  columnConversion,
   ctx,
 }: {
   band: string;
@@ -857,6 +911,7 @@ function PhoneColumn({
   month: string;
   isThisMonth: boolean;
   registered: PipelineBoard<string>["registered"];
+  columnConversion?: ColumnConversion;
   ctx: CardCtx;
 }) {
   const navigate = useNavigate();
@@ -878,8 +933,11 @@ function PhoneColumn({
         refused && "opacity-50",
       )}
     >
-      <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-faint">
-        {bandLabel(ctx.def, band)}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-extrabold uppercase tracking-[.08em] text-faint">
+          {bandLabel(ctx.def, band)}
+        </span>
+        {columnConversion ? <ColumnConversionBadge conv={columnConversion} /> : null}
       </div>
       <div className="flex items-center gap-1.5 pb-1 pt-0.5 text-sm">
         {c.kind === "milestone" && (

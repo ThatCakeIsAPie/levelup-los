@@ -291,6 +291,50 @@ describe("filters", () => {
     expect(ids(filterRows(withArchived, "contacts", f({ archived: true })))).toEqual(["arch"]);
   });
 
+  it("customers preset includes customer-pipeline contacts, buyers, and Ditto subscribers sorted by highest monthly spend", () => {
+    const mk = (id: string, extra?: Parameters<typeof P>[3]) =>
+      row(P(id, "contact", "maria", extra));
+    const pipelineLead = {
+      ...mk("lead"),
+      customerStatus: { key: "in_progress" as const, label: "Contact", onDitto: false },
+      spend: { ltv: 0, monthlyAvgSpend: 0, saleCount: 0, hasSales: false },
+    };
+    const buyer = {
+      ...mk("buyer"),
+      customerStatus: {
+        key: "not_contacted" as const,
+        label: "Not contacted yet",
+        onDitto: false,
+      },
+      spend: { ltv: 180, monthlyAvgSpend: 60, saleCount: 2, hasSales: true },
+    };
+    const subscriber = {
+      ...mk("sub", { dittoSince: "2026-01-01" }),
+      customerStatus: {
+        key: "not_contacted" as const,
+        label: "Not contacted yet",
+        onDitto: true,
+      },
+      spend: { ltv: 400, monthlyAvgSpend: 120, saleCount: 4, hasSales: true },
+    };
+    const untouched = {
+      ...mk("cold"),
+      customerStatus: {
+        key: "not_contacted" as const,
+        label: "Not contacted yet",
+        onDitto: false,
+      },
+      spend: { ltv: 0, monthlyAvgSpend: 0, saleCount: 0, hasSales: false },
+    };
+    expect(
+      filterRows(
+        [pipelineLead, buyer, subscriber, untouched],
+        "contacts",
+        f({ customerStatus: "customers", sort: "monthlyAvg" }),
+      ).map((r) => r.person.id),
+    ).toEqual(["sub", "buyer", "lead"]);
+  });
+
   it("matches any of several attention reasons, or any reason", () => {
     expect(ids(filterRows(rows, "team", f({ attention: ["missing", "followup"] })))).toEqual([
       "lena",

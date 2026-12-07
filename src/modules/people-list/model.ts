@@ -69,7 +69,13 @@ export type AttentionFilter = "any" | "contact" | "missing" | "anniversary" | "f
 export type TierFilter = ListTier;
 export type RatingFilter = ContactRating;
 export type CustomerStatusFilter =
-  "active_customer" | "first_sale" | "on_ditto" | "in_progress" | "not_contacted" | "out";
+  | "customers"
+  | "active_customer"
+  | "first_sale"
+  | "on_ditto"
+  | "in_progress"
+  | "not_contacted"
+  | "out";
 export type RecruitingStatusFilter = string;
 export type SortKey =
   | "name"
@@ -386,6 +392,7 @@ export function usePeopleRows(): {
     });
 
     const customerStatusOptions: { value: CustomerStatusFilter; label: string }[] = [
+      { value: "customers", label: "Customers" },
       { value: "active_customer", label: "Active customer" },
       { value: "first_sale", label: customerNames.name("first_sale") },
       { value: "on_ditto", label: customerNames.name("on_ditto") },
@@ -439,6 +446,7 @@ export const TEAM_STAGE_KEYS: readonly TeamStageKey[] = ["apprentice", "ibo"];
 export const TIER_KEYS: readonly TierFilter[] = ["A", "B", "C"];
 export const RATING_KEYS: readonly RatingFilter[] = ["hot", "warm", "cold"];
 export const CUSTOMER_STATUS_KEYS: readonly CustomerStatusFilter[] = [
+  "customers",
   "active_customer",
   "first_sale",
   "on_ditto",
@@ -666,6 +674,18 @@ export function matchesStages(r: PersonRow, stages: readonly StageKey[]): boolea
 
 export function matchesCustomerStatus(r: PersonRow, cust: CustomerStatusFilter | null): boolean {
   if (!cust) return true;
+  if (cust === "customers") {
+    return (
+      r.customerStatus.key === "in_progress" ||
+      r.customerStatus.key === "first_sale" ||
+      r.customerStatus.key === "on_ditto" ||
+      r.spend.hasSales ||
+      r.spend.saleCount > 0 ||
+      r.spend.ltv > 0 ||
+      r.stage === "customer" ||
+      Boolean(r.person.dittoSince)
+    );
+  }
   if (cust === "active_customer") {
     return (
       r.customerStatus.key === "first_sale" ||

@@ -170,7 +170,12 @@ export function PipelinePage({
   const recruitingMover = useMoveCard(recruitingCols);
   const customerMover = useCustomerMove(customerCols);
   const teamSettings = useTeamSettings(activeScope);
-  const { steps: stepConversions } = useBoardStepConversions(activeBoard, activeScope, periodDays);
+  const { steps: stepConversions, columnConversions } = useBoardStepConversions(
+    activeBoard,
+    activeScope,
+    periodDays,
+    boardData?.columns ?? [],
+  );
 
   // Build map from personId -> current card/column on active board (excluding virtual `revisit` duplicate).
   const cardsByPerson = useMemo(() => {
@@ -557,6 +562,7 @@ export function PipelinePage({
                 readOnly={isReadOnlyDownline}
                 onAddCard={isReadOnlyDownline ? undefined : (col) => setPickerTarget(col)}
                 stepConversions={stepConversions}
+                columnConversions={columnConversions}
                 onClickConversion={(stepKey) => {
                   setFocusStepKey(stepKey);
                   setHotspotsOpen(true);

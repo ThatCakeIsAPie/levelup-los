@@ -17,10 +17,16 @@ export const Route = createFileRoute("/customers")({
         : undefined,
   }),
   beforeLoad: ({ search }) => {
-    if (search.tab === "customers" || search.tab === "list") {
+    if (search.tab === "customers") {
       throw redirect({
         to: "/people",
-        search: { seg: "contacts" },
+        search: { cust: "customers", sort: "monthlyAvg" },
+        replace: true,
+      });
+    }
+    if (search.tab === "list") {
+      throw redirect({
+        to: "/people",
         replace: true,
       });
     }
@@ -38,8 +44,11 @@ export const Route = createFileRoute("/customers")({
 
 function CustomersRedirectRoute() {
   const search = Route.useSearch();
-  if (search.tab === "customers" || search.tab === "list") {
-    return <Navigate to="/people" search={{ seg: "contacts" }} replace />;
+  if (search.tab === "customers") {
+    return <Navigate to="/people" search={{ cust: "customers", sort: "monthlyAvg" }} replace />;
+  }
+  if (search.tab === "list") {
+    return <Navigate to="/people" replace />;
   }
   return <Navigate to="/pipeline" search={{ board: "customer" }} replace />;
 }
