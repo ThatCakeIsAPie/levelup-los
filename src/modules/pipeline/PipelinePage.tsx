@@ -7,21 +7,11 @@ import {
   LayoutGrid,
   List as ListIcon,
   Lock,
-  Settings,
   ShieldAlert,
   SlidersHorizontal,
-  Target,
 } from "lucide-react";
 import { EmptyState, Sensitive, ToneChip } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   isRevisitOutcomeColumn,
   monthName,
@@ -34,7 +24,6 @@ import {
   usePipelineAccess,
   usePipelineBoard,
   useStageNames,
-  useTeamSettings,
   useUnlocks,
   useUplinePrivacyMap,
   type BoardCard,
@@ -63,7 +52,6 @@ import {
   type OutcomeColumn,
   type TakeOffBoardTarget,
 } from "./TakeOffBoardDialog";
-import { TeamGoalsDialog } from "./TeamGoalsDialog";
 import { useMoveCard } from "./useMoveCard";
 
 export type PipelineTab = "board" | "conversions";
@@ -103,7 +91,6 @@ export function PipelinePage({
   const [hotspotsOpen, setHotspotsOpen] = useState(initialHotspotsOpen);
   const [focusStepKey, setFocusStepKey] = useState<string | null>(null);
   const [stepsDialogOpen, setStepsDialogOpen] = useState(false);
-  const [targetsDialogOpen, setTargetsDialogOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<{
     id: string;
     label: string;
@@ -169,7 +156,6 @@ export function PipelinePage({
 
   const recruitingMover = useMoveCard(recruitingCols);
   const customerMover = useCustomerMove(customerCols);
-  const teamSettings = useTeamSettings(activeScope);
   const { steps: stepConversions, columnConversions } = useBoardStepConversions(
     activeBoard,
     activeScope,
@@ -408,61 +394,33 @@ export function PipelinePage({
               </Button>
             ) : null}
 
-            {/* Board Settings */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  aria-label="Board settings"
-                  title="Board settings"
-                  className="h-8 w-8"
-                >
-                  <Settings className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-xs">Board settings</DropdownMenuLabel>
-                {!isRecruitingLockedView ? (
-                  <DropdownMenuItem onSelect={() => setStepsDialogOpen(true)}>
-                    Customize steps
-                  </DropdownMenuItem>
-                ) : null}
-                {activeBoard === "recruiting" && teamSettings ? (
-                  <DropdownMenuItem onSelect={() => setTargetsDialogOpen(true)}>
-                    <Target className="mr-1.5 h-3.5 w-3.5" />
-                    Conversion targets
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuSeparator />
-                <div className="flex items-center justify-between px-2 py-1.5 text-xs">
-                  <span className="text-muted-foreground">Month</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setMonth((m) => shiftMonth(m, -1))}
-                      aria-label="Previous month"
-                      className="rounded p-1 hover:bg-surface-2"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="min-w-[68px] text-center font-medium">
-                      {monthName(month, "short")}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isThisMonth}
-                      onClick={() => setMonth((m) => shiftMonth(m, 1))}
-                      aria-label="Next month"
-                      className="rounded p-1 hover:bg-surface-2 disabled:opacity-40"
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* Month selector */}
+            <div
+              role="group"
+              aria-label="Month"
+              className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-line bg-surface px-1 text-xs shadow-xs"
+            >
+              <button
+                type="button"
+                onClick={() => setMonth((m) => shiftMonth(m, -1))}
+                aria-label="Previous month"
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <span className="min-w-[3.25rem] text-center font-medium tabular-nums">
+                {monthName(month, "short")}
+              </span>
+              <button
+                type="button"
+                disabled={isThisMonth}
+                onClick={() => setMonth((m) => shiftMonth(m, 1))}
+                aria-label="Next month"
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -640,19 +598,12 @@ export function PipelinePage({
         focusStepKey={focusStepKey}
       />
 
-      {/* Board settings dialogs */}
+      {/* Customize steps & conversion targets dialog */}
       <CustomizeStepsDialog
         open={stepsDialogOpen}
         onOpenChange={setStepsDialogOpen}
         kind={activeBoard}
       />
-      {teamSettings ? (
-        <TeamGoalsDialog
-          open={targetsDialogOpen}
-          onOpenChange={setTargetsDialogOpen}
-          settings={teamSettings}
-        />
-      ) : null}
     </div>
   );
 }

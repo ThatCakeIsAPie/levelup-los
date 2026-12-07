@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Pencil, Target, X } from "lucide-react";
+import { Target, X } from "lucide-react";
 import { toast } from "sonner";
 import { Sensitive } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ export interface GoalHeaderProps {
  * Adaptive monthly goal bar above the pipeline board (F10).
  * Shows the Team goal in team scope, Personal goal in personal ("mine") scope,
  * and read-only team/personal goals when inspecting a downline via `?person=<id>`.
+ * Clicking the goal bar opens the inline editor directly.
  */
 export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderProps) {
   const isPersonalScope = scope === "mine" || scope.endsWith(":mine");
@@ -62,8 +63,8 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
 
   const activeKind: "team" | "personal" = isPersonalScope ? "personal" : "team";
   const activeGoal = isPersonalScope ? goals.personalGoal : goals.teamGoal;
-  const canClear = isPersonalScope ? goals.personalGoal != null : goals.ownTeamGoal != null;
-  const inheritedFrom = !isPersonalScope && goals.ownTeamGoal == null ? goals.teamGoalFrom : null;
+  const canClear = isPersonalScope ? goals.personalGoal != null : goals.ownTeamGoal;
+  const inheritedFrom = !isPersonalScope && !goals.ownTeamGoal ? goals.teamGoalFrom : null;
 
   const metricLabel = stageNames.name("first_meeting");
   const goalTitle = isPersonalScope ? "Personal goal" : "Team goal";
@@ -105,7 +106,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
     const trimmed = draft.trim();
     const parsed = Number(trimmed);
     if (!trimmed || !Number.isInteger(parsed) || !validGoal(parsed)) {
-      setError("Enter a whole number between 1 and 9999.");
+      setError("Enter a whole number of 1 or more.");
       return;
     }
     const ok = setPipelineGoal(board, activeKind, parsed);
@@ -125,7 +126,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
     }
     closeEditor();
     toast.success(
-      activeKind === "team" && goals.inherited.teamGoal != null
+      activeKind === "team" && goals.inherited.from
         ? "Reverted to upline's team goal"
         : `${goalTitle} cleared`,
     );
@@ -137,114 +138,130 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
       : 0;
   const clampedNow = activeGoal != null ? Math.min(currentCount, activeGoal) : 0;
 
+  const goalSummary = (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <Target className="h-4 w-4 text-primary" aria-hidden="true" />
+          {inspectedName ? (
+            <span>
+              <Sensitive kind="name">{inspectedName}</Sensitive>
+              {" · "}
+              {goalTitle}
+            </span>
+          ) : (
+            <span>{goalTitle}</span>
+          )}
+        </span>
+
+        {activeGoal != null ? (
+          <span className="tabular-nums text-muted-foreground">
+            <strong className="font-semibold text-foreground">{currentCount}</strong>
+            {" / "}
+            <span
+              className={cn(
+                goals.canEdit &&
+                  !editing &&
+                  "rounded px-1 -mx-1 transition-colors group-hover:bg-surface-2 group-hover:text-foreground",
+              )}
+            >
+              {activeGoal}
+            </span>{" "}
+            <span className="text-muted-foreground">({metricLabel})</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">
+            {plural(currentCount, metricLabel.toLowerCase())} this month
+            {" · "}
+            <span
+              className={cn(
+                goals.canEdit &&
+                  !editing &&
+                  "underline decoration-dashed underline-offset-4 group-hover:text-foreground",
+              )}
+            >
+              {goals.canEdit
+                ? isPersonalScope
+                  ? "Set a personal goal"
+                  : "Set team goal"
+                : `No ${goalTitle.toLowerCase()} set`}
+            </span>
+          </span>
+        )}
+
+        {inheritedFrom ? (
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
+            Inherited from <Sensitive kind="name">{inheritedFrom}</Sensitive>
+          </span>
+        ) : null}
+
+        {downlineSecondary ? (
+          <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-muted-foreground">
+            {downlineSecondary.label}:{" "}
+            {downlineSecondary.goal != null ? (
+              <span className="font-medium tabular-nums text-foreground">
+                {downlineSecondary.count != null
+                  ? `${downlineSecondary.count} / ${downlineSecondary.goal}`
+                  : downlineSecondary.goal}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Not set</span>
+            )}
+          </span>
+        ) : null}
+      </div>
+
+      {activeGoal != null ? (
+        <div className="flex items-center gap-2.5">
+          <div
+            role="progressbar"
+            aria-label={`${goalTitle} progress`}
+            aria-valuemin={0}
+            aria-valuemax={activeGoal}
+            aria-valuenow={clampedNow}
+            className="h-2 w-full max-w-md overflow-hidden rounded-full bg-surface-2"
+          >
+            <div
+              className={cn(
+                "h-full rounded-full transition-all",
+                currentCount >= activeGoal ? "bg-good" : "bg-primary",
+              )}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{pct}%</span>
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <section
       aria-label="Monthly goal"
-      className="rounded-xl border border-line bg-surface px-4 py-3 shadow-xs transition-colors"
+      className={cn(
+        "rounded-xl border border-line bg-surface px-4 py-3 shadow-xs transition-colors",
+        goals.canEdit && !editing && "hover:border-primary/40",
+      )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <Target className="h-4 w-4 text-primary" aria-hidden="true" />
-              {inspectedName ? (
-                <span>
-                  <Sensitive kind="name">{inspectedName}</Sensitive>
-                  {" · "}
-                  {goalTitle}
-                </span>
-              ) : (
-                <span>{goalTitle}</span>
-              )}
-            </span>
-
-            {activeGoal != null ? (
-              <span className="tabular-nums text-muted-foreground">
-                <strong className="font-semibold text-foreground">{currentCount}</strong>
-                {" / "}
-                <span>{activeGoal}</span>{" "}
-                <span className="text-muted-foreground">({metricLabel})</span>
-              </span>
-            ) : (
-              <span className="text-muted-foreground">
-                {plural(currentCount, metricLabel.toLowerCase())} this month
-                {" · "}
-                No {goalTitle.toLowerCase()} set
-              </span>
-            )}
-
-            {inheritedFrom ? (
-              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
-                Inherited from <Sensitive kind="name">{inheritedFrom}</Sensitive>
-              </span>
-            ) : null}
-
-            {downlineSecondary ? (
-              <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-muted-foreground">
-                {downlineSecondary.label}:{" "}
-                {downlineSecondary.goal != null ? (
-                  <span className="font-medium tabular-nums text-foreground">
-                    {downlineSecondary.count != null
-                      ? `${downlineSecondary.count} / ${downlineSecondary.goal}`
-                      : downlineSecondary.goal}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">Not set</span>
-                )}
-              </span>
-            ) : null}
-          </div>
-
-          {activeGoal != null ? (
-            <div className="flex items-center gap-2.5">
-              <div
-                role="progressbar"
-                aria-label={`${goalTitle} progress`}
-                aria-valuemin={0}
-                aria-valuemax={activeGoal}
-                aria-valuenow={clampedNow}
-                className="h-2 w-full max-w-md overflow-hidden rounded-full bg-surface-2"
-              >
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-all",
-                    currentCount >= activeGoal ? "bg-good" : "bg-primary",
-                  )}
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{pct}%</span>
-            </div>
-          ) : null}
-        </div>
-
-        {goals.canEdit && !editing ? (
-          <div className="flex shrink-0 items-center gap-2">
-            {activeGoal != null ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={openEditor}
-                className="h-8 gap-1.5"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit goal
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={openEditor}
-                className="h-8"
-              >
-                {isPersonalScope ? "Set a personal goal" : "Set team goal"}
-              </Button>
-            )}
-          </div>
-        ) : null}
-      </div>
+      {goals.canEdit && !editing ? (
+        <button
+          type="button"
+          onClick={openEditor}
+          title={`Click to edit ${goalTitle.toLowerCase()}`}
+          aria-label={
+            activeGoal != null
+              ? `Edit ${goalTitle.toLowerCase()}`
+              : isPersonalScope
+                ? "Set a personal goal"
+                : "Set team goal"
+          }
+          className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          {goalSummary}
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">{goalSummary}</div>
+      )}
 
       {goals.canEdit && editing ? (
         <form
@@ -257,7 +274,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
               htmlFor={`goal-input-${board}-${activeKind}`}
               className="text-xs font-medium text-muted-foreground"
             >
-              Monthly {goalTitle.toLowerCase()} (1–9999)
+              Monthly {goalTitle.toLowerCase()}
             </label>
             <Input
               id={`goal-input-${board}-${activeKind}`}
@@ -271,10 +288,16 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
                 setDraft(e.target.value);
                 if (error) setError(null);
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  closeEditor();
+                }
+              }}
               aria-label={goalTitle}
               aria-invalid={error ? true : undefined}
               placeholder="e.g. 12"
-              className="h-8 w-28"
+              className="h-8 w-24 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               autoFocus
             />
             <Button type="submit" size="sm" className="h-8">
@@ -288,7 +311,11 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
                 onClick={handleClear}
                 className="h-8 text-muted-foreground hover:text-foreground"
               >
-                {!isPersonalScope && goals.inherited.teamGoal != null ? "Use upline's" : "Clear"}
+                {!isPersonalScope && goals.inherited.from
+                  ? "Use upline's"
+                  : !isPersonalScope
+                    ? "Use default"
+                    : "Clear"}
               </Button>
             ) : null}
             <Button
