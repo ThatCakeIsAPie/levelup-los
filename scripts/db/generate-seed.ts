@@ -106,10 +106,12 @@ end $$;`;
 // SQL literals
 // ---------------------------------------------------------------------------
 
-type ColType = "text" | "date" | "ts" | "num" | "bool" | "json" | "textarr";
+type ColType = "text" | "date" | "month_date" | "ts" | "num" | "bool" | "json" | "textarr";
 
 const str = (s: string) => `'${s.replace(/'/g, "''")}'`;
-const dateExpr = (iso: string) => {
+const dateExpr = (iso: string) =>
+  `seed_tmp.d(${differenceInCalendarDays(parseDate(iso.slice(0, 10)), parseDate(TODAY))})`;
+const monthDateExpr = (iso: string) => {
   const day = iso.slice(0, 10);
   const offset = differenceInCalendarDays(parseDate(day), parseDate(TODAY));
   if (offset <= 0 && day.slice(0, 7) === TODAY.slice(0, 7)) return `seed_tmp.dm(${offset})`;
@@ -132,6 +134,8 @@ function lit(v: unknown, type: ColType): string {
       return str(String(v));
     case "date":
       return dateExpr(String(v));
+    case "month_date":
+      return monthDateExpr(String(v));
     case "ts":
       return tsExpr(String(v));
     case "num":
@@ -525,7 +529,7 @@ emit(
       ["workspace_id", "text"],
       ["customer_id", "text"],
       ["product", "text"],
-      ["date", "date"],
+      ["date", "month_date"],
       ["amount", "num"],
       ["pv", "num"],
       ["person_id", "text"],
