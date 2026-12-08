@@ -259,107 +259,121 @@ export function PipelinePage({
     <div className="mx-auto flex w-full min-w-0 max-w-[1440px] flex-col gap-4 px-4 py-4 lg:px-6">
       {/* Compact unified pipeline header (F9): Toggles | Goal | Actions on one row on wide screens */}
       <header className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 xl:flex-nowrap xl:gap-2.5 2xl:gap-3">
-          {/* Unified segmented toggles: Pipeline | Scope | View */}
-          <div className="order-1 inline-flex max-w-full shrink-0 flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 sm:gap-2 xl:flex-nowrap xl:gap-2.5 min-[1400px]:grid min-[1400px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[1400px]:gap-2.5 2xl:gap-3">
+          {/* Unified segmented toggles: clean 2-row pills on phone, single unified pill on sm+ */}
+          <div className="contents sm:order-1 sm:inline-flex sm:shrink-0 sm:items-center sm:gap-0.5 sm:rounded-xl sm:border sm:border-line sm:bg-surface sm:p-1 sm:shadow-xs min-[1400px]:col-start-1 min-[1400px]:justify-self-start">
+            <div className="order-1 flex w-full items-center gap-1.5 sm:contents">
+              <div
+                role="group"
+                aria-label="Pipeline type"
+                className="grid flex-1 grid-cols-2 items-center gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-xs sm:inline-flex sm:flex-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeBoard === "customer" ? "default" : "ghost"}
+                  aria-pressed={activeBoard === "customer"}
+                  title="Customer Pipeline"
+                  onClick={() => {
+                    setOpenPersonId(null);
+                    onUpdateSearch({ board: "customer" });
+                  }}
+                  className="h-7 rounded-lg px-2 text-xs font-semibold xl:px-1.5 xl:text-[11.5px] 2xl:px-2 2xl:text-xs"
+                >
+                  Customer
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeBoard === "recruiting" ? "default" : "ghost"}
+                  aria-pressed={activeBoard === "recruiting"}
+                  disabled={!recruitingUnlocked}
+                  title={
+                    recruitingUnlocked
+                      ? "Recruiting Pipeline"
+                      : "Unlocks when you sponsor your first team member"
+                  }
+                  onClick={() => {
+                    if (!recruitingUnlocked) return;
+                    setOpenPersonId(null);
+                    onUpdateSearch({ board: "recruiting" });
+                  }}
+                  className="h-7 gap-1 rounded-lg px-2 text-xs font-semibold xl:px-1.5 xl:text-[11.5px] 2xl:px-2 2xl:text-xs [&_svg]:size-3"
+                >
+                  {!recruitingUnlocked ? <Lock className="h-3 w-3" aria-hidden="true" /> : null}
+                  <span>Recruiting</span>
+                </Button>
+              </div>
+
+              <span className="mx-0.5 hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
+
+              <div
+                role="group"
+                aria-label="Scope"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-xs sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={scopeProp !== "mine" ? "secondary" : "ghost"}
+                  aria-pressed={scopeProp !== "mine"}
+                  onClick={() => onUpdateSearch({ scope: "team" })}
+                  className="h-7 rounded-lg px-2 text-xs xl:px-1.5 xl:text-[11.5px] 2xl:px-2 2xl:text-xs"
+                >
+                  Team
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={scopeProp === "mine" ? "secondary" : "ghost"}
+                  aria-pressed={scopeProp === "mine"}
+                  onClick={() => onUpdateSearch({ scope: "mine" })}
+                  className="h-7 rounded-lg px-2 text-xs xl:px-1.5 xl:text-[11.5px] 2xl:px-2 2xl:text-xs"
+                >
+                  Personal
+                </Button>
+              </div>
+            </div>
+
+            <span className="mx-0.5 hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
+
             <div
               role="group"
-              aria-label="Pipeline type"
-              className="inline-flex items-center gap-0.5"
+              aria-label="View"
+              className="order-2 inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 shadow-xs sm:order-none sm:h-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none"
             >
-              <Button
-                type="button"
-                size="sm"
-                variant={activeBoard === "customer" ? "default" : "ghost"}
-                aria-pressed={activeBoard === "customer"}
-                title="Customer Pipeline"
-                onClick={() => {
-                  setOpenPersonId(null);
-                  onUpdateSearch({ board: "customer" });
-                }}
-                className="h-7 rounded-lg px-2 text-xs font-semibold"
-              >
-                Customer
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={activeBoard === "recruiting" ? "default" : "ghost"}
-                aria-pressed={activeBoard === "recruiting"}
-                disabled={!recruitingUnlocked}
-                title={
-                  recruitingUnlocked
-                    ? "Recruiting Pipeline"
-                    : "Unlocks when you sponsor your first team member"
-                }
-                onClick={() => {
-                  if (!recruitingUnlocked) return;
-                  setOpenPersonId(null);
-                  onUpdateSearch({ board: "recruiting" });
-                }}
-                className="h-7 gap-1 rounded-lg px-2 text-xs font-semibold"
-              >
-                {!recruitingUnlocked ? <Lock className="h-3 w-3" aria-hidden="true" /> : null}
-                <span>Recruiting</span>
-              </Button>
-            </div>
-
-            <span className="h-4 w-px bg-line" aria-hidden="true" />
-
-            <div role="group" aria-label="Scope" className="inline-flex items-center gap-0.5">
-              <Button
-                type="button"
-                size="sm"
-                variant={scopeProp !== "mine" ? "secondary" : "ghost"}
-                aria-pressed={scopeProp !== "mine"}
-                onClick={() => onUpdateSearch({ scope: "team" })}
-                className="h-7 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
-              >
-                Team
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={scopeProp === "mine" ? "secondary" : "ghost"}
-                aria-pressed={scopeProp === "mine"}
-                onClick={() => onUpdateSearch({ scope: "mine" })}
-                className="h-7 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
-              >
-                Personal
-              </Button>
-            </div>
-
-            <span className="hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
-
-            <div role="group" aria-label="View" className="inline-flex items-center gap-0.5">
               <Button
                 type="button"
                 size="sm"
                 variant={activeView === "board" ? "secondary" : "ghost"}
                 aria-pressed={activeView === "board"}
+                aria-label="Board view"
+                title="Board view"
                 onClick={() => onUpdateSearch({ view: "board" })}
-                className="h-7 gap-1 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
+                className="h-7 gap-1 rounded-md px-1.5 text-xs sm:rounded-lg sm:px-2 xl:px-1.5 xl:text-[11.5px] 2xl:px-2 2xl:text-xs [&_svg]:size-3.5"
               >
                 <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                Board
+                <span className="hidden sm:inline">Board</span>
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant={activeView === "list" ? "secondary" : "ghost"}
                 aria-pressed={activeView === "list"}
+                aria-label="List view"
+                title="List view"
                 onClick={() => onUpdateSearch({ view: "list" })}
-                className="h-7 gap-1 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
+                className="h-7 gap-1 rounded-md px-1.5 text-xs sm:rounded-lg sm:px-2 xl:px-1.5 xl:text-[11.5px] 2xl:px-2 2xl:text-xs [&_svg]:size-3.5"
               >
                 <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                List
+                <span className="hidden sm:inline">List</span>
               </Button>
             </div>
           </div>
 
-          {/* Center Goal Card (F10): sits between toggles and actions on wide screens, below on mobile */}
+          {/* Center Goal Card (F10): page-centered on wide desktop, compact middle on xl, full-width below on mobile */}
           {!isRecruitingLockedView && !isPrivateDownline ? (
-            <div className="order-3 w-full xl:order-2 xl:min-w-[240px] xl:flex-1">
+            <div className="order-3 w-full xl:order-2 xl:min-w-[240px] xl:flex-1 min-[1400px]:col-start-2 min-[1400px]:w-[310px] min-[1440px]:w-[344px] min-[1520px]:w-[384px] min-[1600px]:w-[420px] min-[1400px]:flex-none min-[1400px]:justify-self-center">
               <GoalHeader
                 board={activeBoard}
                 scope={activeScope}
@@ -370,7 +384,7 @@ export function PipelinePage({
           ) : null}
 
           {/* Right Controls: Hotspots + Steps + Month */}
-          <div className="order-2 flex shrink-0 flex-wrap items-center gap-1.5 xl:order-3">
+          <div className="order-2 flex flex-1 items-center gap-1.5 sm:flex-none xl:order-3 min-[1400px]:col-start-3 min-[1400px]:justify-self-end">
             {!isRecruitingLockedView && !isPrivateDownline ? (
               <Button
                 type="button"
@@ -380,7 +394,7 @@ export function PipelinePage({
                   setConversionFocus(null);
                   setHotspotsOpen(true);
                 }}
-                className="h-8 gap-1.5 px-2.5 text-xs"
+                className="h-8 gap-1 px-2 text-[11.5px] sm:gap-1.5 sm:px-2.5 sm:text-xs [&_svg]:size-3.5"
               >
                 <Flame className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 Hotspots
@@ -394,7 +408,7 @@ export function PipelinePage({
                 variant="outline"
                 onClick={() => setStepsDialogOpen(true)}
                 title="Customize steps"
-                className="h-8 gap-1.5 px-2.5 text-xs"
+                className="h-8 gap-1 px-2 text-[11.5px] sm:gap-1.5 sm:px-2.5 sm:text-xs [&_svg]:size-3.5"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                 Steps
@@ -405,17 +419,17 @@ export function PipelinePage({
             <div
               role="group"
               aria-label="Month"
-              className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-line bg-surface px-1 text-xs shadow-xs"
+              className="ml-auto inline-flex h-8 items-center gap-0.5 rounded-lg border border-line bg-surface px-0.5 text-[11.5px] shadow-xs sm:ml-0 sm:px-1 sm:text-xs"
             >
               <button
                 type="button"
                 onClick={() => setMonth((m) => shiftMonth(m, -1))}
                 aria-label="Previous month"
-                className="rounded p-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:p-1"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-              <span className="min-w-[2.5rem] text-center font-medium tabular-nums">
+              <span className="min-w-[2rem] text-center font-medium tabular-nums sm:min-w-[2.5rem]">
                 {monthName(month, "short")}
               </span>
               <button
@@ -423,7 +437,7 @@ export function PipelinePage({
                 disabled={isThisMonth}
                 onClick={() => setMonth((m) => shiftMonth(m, 1))}
                 aria-label="Next month"
-                className="rounded p-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ring"
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ring sm:p-1"
               >
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
