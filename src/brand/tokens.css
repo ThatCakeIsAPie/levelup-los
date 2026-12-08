@@ -183,6 +183,7 @@
   --stage-apprentice: #1d5546;
   --stage-prospect: #8b958e;
   --stage-customer: #f07850;
+  --stage-contact: #2f6f9a;
 
   /* Cream on the sidebar's primary / active items (both themes). */
   --on-side: #f8f4ec;
@@ -270,6 +271,7 @@
   --stage-apprentice: #e3c271;
   --stage-prospect: #7f8d86;
   --stage-customer: #f07850;
+  --stage-contact: #7db3dc;
 
   /* The mark sits on the dark sidebar and sign-in panel: full gold. */
   --brand-mark-accent: #e3c271;

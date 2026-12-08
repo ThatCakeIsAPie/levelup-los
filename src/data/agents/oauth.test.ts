@@ -100,6 +100,8 @@ describe("scope, host, resource and redirect helpers", () => {
     expect(defaultAccessFromScope("crm:write")).toBe("write");
     expect(defaultAccessFromScope("crm:read crm:write")).toBe("write");
     expect(defaultAccessFromScope("crm:read")).toBe("read");
+    expect(defaultAccessFromScope("crm:delete")).toBe("delete");
+    expect(defaultAccessFromScope("crm:read crm:write crm:delete")).toBe("delete");
   });
 
   it("appends code/error, state and RFC 9207 iss to the redirect URL", () => {

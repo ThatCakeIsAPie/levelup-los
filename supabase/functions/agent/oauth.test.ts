@@ -104,7 +104,7 @@ describe("OAuth discovery and gating", () => {
         resource: `${BASE}/mcp`,
         authorization_servers: [BASE],
         bearer_methods_supported: ["header"],
-        scopes_supported: ["crm:write", "crm:read"],
+        scopes_supported: ["crm:delete", "crm:write", "crm:read"],
       });
     }
 
@@ -125,7 +125,7 @@ describe("OAuth discovery and gating", () => {
         grant_types_supported: ["authorization_code", "refresh_token"],
         token_endpoint_auth_methods_supported: ["none"],
         code_challenge_methods_supported: ["S256"],
-        scopes_supported: ["crm:write", "crm:read"],
+        scopes_supported: ["crm:delete", "crm:write", "crm:read"],
         authorization_response_iss_parameter_supported: true,
         client_id_metadata_document_supported: false,
       });
@@ -441,5 +441,51 @@ describe("POST /oauth/token and POST /oauth/revoke", () => {
       ),
     );
     expect(blocked.status).toBe(429);
+  });
+
+  it("issues and refreshes crm:delete tokens for delete-approved authorizations", async () => {
+    const db = new FakeDb();
+    const h = createHandler({ db, baseUrl: BASE, appUrl: APP_URL });
+    const reg = await (
+      await h(
+        req("/oauth/register", {
+          method: "POST",
+          body: { client_name: "Claude Delete", redirect_uris: [CLAUDE_CB] },
+        }),
+      )
+    ).json();
+
+    await db.addOAuthCode(AUTH_CODE, {
+      clientId: reg.client_id,
+      redirectUri: CLAUDE_CB,
+      codeChallenge: await sha256Base64Url(VERIFIER),
+      resource: `${BASE}/mcp`,
+      access: "delete",
+    });
+
+    const tokRes = await h(
+      formReq("/oauth/token", {
+        grant_type: "authorization_code",
+        code: AUTH_CODE,
+        code_verifier: VERIFIER,
+        redirect_uri: CLAUDE_CB,
+        client_id: reg.client_id,
+        resource: `${BASE}/mcp`,
+      }),
+    );
+    expect(tokRes.status).toBe(200);
+    const tok = await tokRes.json();
+    expect(tok.scope).toBe("crm:delete");
+
+    const refRes = await h(
+      formReq("/oauth/token", {
+        grant_type: "refresh_token",
+        refresh_token: tok.refresh_token,
+        client_id: reg.client_id,
+      }),
+    );
+    expect(refRes.status).toBe(200);
+    const ref = await refRes.json();
+    expect(ref.scope).toBe("crm:delete");
   });
 });

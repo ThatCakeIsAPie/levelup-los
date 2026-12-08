@@ -22,12 +22,20 @@ export type Body = { ok: true; value: unknown; raw: string } | { ok: false; stat
  * on the hosted function: bodies over 64 KB, every second request hung for tens of seconds), so a
  * refused body is always read to its end first.
  */
+const MAX_DRAIN_BYTES = 2 * 1024 * 1024;
+
 async function drain(reader: ReadableStreamDefaultReader<Uint8Array> | null): Promise<void> {
   if (!reader) return;
+  let drained = 0;
   try {
     for (;;) {
-      const { done } = await reader.read();
+      const { done, value } = await reader.read();
       if (done) return;
+      drained += value?.byteLength ?? 0;
+      if (drained >= MAX_DRAIN_BYTES) {
+        await reader.cancel().catch(() => {});
+        return;
+      }
     }
   } catch {
     // nothing more to do: the reply goes out anyway

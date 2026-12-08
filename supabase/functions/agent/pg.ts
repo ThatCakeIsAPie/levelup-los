@@ -28,6 +28,8 @@ export interface SqlClient extends QueryRunner {
 
 const text = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : text(v));
+const parseAccess = (v: unknown): Access =>
+  v === "delete" ? "delete" : v === "write" ? "write" : "read";
 
 function wrap(e: unknown): DbError {
   if (e instanceof DbError) return e;
@@ -56,7 +58,7 @@ export function createPostgresDb(sql: SqlClient): AgentDb {
         workspaceId: text(r.workspace_id),
         workspaceName: text(r.workspace_name),
         label: text(r.label),
-        access: r.access === "write" ? "write" : "read",
+        access: parseAccess(r.access),
       };
     },
 
@@ -68,7 +70,7 @@ export function createPostgresDb(sql: SqlClient): AgentDb {
       if (!r) return null;
       return {
         connectionId: text(r.connection_id),
-        access: (r.access === "write" ? "write" : "read") as Access,
+        access: parseAccess(r.access),
         personName: r.person_name == null ? null : text(r.person_name),
         workspaceName: r.workspace_name == null ? null : text(r.workspace_name),
         createdAt: iso(r.created_at),
@@ -117,7 +119,7 @@ export function createPostgresDb(sql: SqlClient): AgentDb {
       if (!r) return null;
       return {
         connectionId: text(r.connection_id),
-        access: (r.access === "write" ? "write" : "read") as Access,
+        access: parseAccess(r.access),
         expiresAt: iso(r.expires_at),
       };
     },
@@ -136,7 +138,7 @@ export function createPostgresDb(sql: SqlClient): AgentDb {
       if (!r) return null;
       return {
         connectionId: text(r.connection_id),
-        access: (r.access === "write" ? "write" : "read") as Access,
+        access: parseAccess(r.access),
         expiresAt: iso(r.expires_at),
       };
     },

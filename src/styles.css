@@ -195,6 +195,9 @@
   --color-stage-customer: var(--stage-customer);
   --color-stage-customer-soft: var(--amber-soft);
   --color-stage-customer-ink: var(--amber-ink);
+  --color-stage-contact: var(--stage-contact);
+  --color-stage-contact-soft: var(--info-soft);
+  --color-stage-contact-ink: var(--info-ink);
 
   /* Semantic tones */
   --color-good: var(--ok);
@@ -523,9 +526,10 @@ html[data-glass="on"] .glass-lifted {
  */
 html[data-glass="on"]
   [data-glass-still]
-  > :is(.glass, :is(.rounded-card, [class*=":rounded-card"]):is(.bg-card, .bg-surface, .bg-popover)):not(
-    .glass-lifted
-  ) {
+  > :is(
+    .glass,
+    :is(.rounded-card, [class*=":rounded-card"]):is(.bg-card, .bg-surface, .bg-popover)
+  ):not(.glass-lifted) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -627,4 +631,39 @@ html[data-backdrop="on"][data-glass="off"] .glass:not([class*="bg-"]) {
     --glass-filter: none;
     --glass-filter-reading: none;
   }
+}
+
+/*
+ * Pipeline conversion gradient glow (nothing -> yellow -> warm red -> red).
+ * Driven purely by existing semantic brand tokens (--brand-amber, --amber-strong,
+ * --danger, --line-fill, --fg) and CSS custom properties set from severity [0..1].
+ */
+.conversion-glow-band {
+  --conv-hue: color-mix(in oklch, var(--danger) var(--conv-red, 0%), var(--brand-amber));
+  border-color: color-mix(in srgb, var(--conv-hue) var(--conv-border-pct, 0%), var(--line-fill));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--conv-hue) var(--conv-ring-pct, 0%), transparent),
+    0 0 22px -2px color-mix(in srgb, var(--conv-hue) var(--conv-glow-pct, 0%), transparent);
+}
+
+.conversion-glow-col {
+  --conv-hue: color-mix(in oklch, var(--danger) var(--conv-red, 0%), var(--brand-amber));
+  border-color: color-mix(in srgb, var(--conv-hue) var(--conv-border-pct, 0%), var(--line-fill));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--conv-hue) var(--conv-ring-pct, 0%), transparent),
+    0 0 14px -2px color-mix(in srgb, var(--conv-hue) var(--conv-glow-pct, 0%), transparent);
+}
+
+.conversion-glow-col-milestone {
+  --conv-hue: color-mix(in oklch, var(--danger) var(--conv-red, 0%), var(--brand-amber));
+  border-color: color-mix(in srgb, var(--conv-hue) var(--conv-border-pct, 0%), var(--line-fill));
+  box-shadow:
+    inset 0 3px 0 var(--color-stage-ibo),
+    0 0 0 1px color-mix(in srgb, var(--conv-hue) var(--conv-ring-pct, 0%), transparent),
+    0 0 14px -2px color-mix(in srgb, var(--conv-hue) var(--conv-glow-pct, 0%), transparent);
+}
+
+.conversion-pct-tinted {
+  --conv-hue: color-mix(in oklch, var(--danger) var(--conv-red, 0%), var(--amber-strong));
+  color: color-mix(in srgb, var(--conv-hue) var(--conv-text-pct, 0%), var(--fg));
 }

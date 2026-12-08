@@ -85,7 +85,7 @@ export function useChatPeople(): Map<string, ChatPerson> {
     const role = new Map(members.map((m) => [m.personId, m.role]));
     const out = new Map<string, ChatPerson>();
     for (const p of people) {
-      if (p.bizClass === "customer") continue;
+      if (p.bizClass === "customer" || p.bizClass === "contact") continue;
       out.set(p.id, {
         id: p.id,
         name: p.name,

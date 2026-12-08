@@ -1,27 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Check,
-  CheckCircle2,
-  Clock,
-  ImageOff,
-  MessageSquareText,
-  Send,
-  XCircle,
-} from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, Check, MessageSquareText, Send, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader, Sensitive, ToneChip } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   FEEDBACK_LIST_LIMIT,
   FEEDBACK_LOCAL_ONLY,
@@ -37,48 +21,38 @@ import {
   sendFeedbackReply,
   setFeedbackOutcome,
   useCurrentUser,
-  useFeedbackImageUrl,
   useFeedbackReports,
   type FeedbackFilter,
-  type FeedbackReply,
   type FeedbackReport,
   type FeedbackStatus,
 } from "@/data";
 import { sensitive } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
 import { shortAgo } from "@/modules/chat/format";
+import { FeedbackThumbnail, ReplyBubble, formatFeedbackTimestamp } from "./FeedbackThreadView";
 
 const PAGE =
   "mx-auto grid w-full max-w-5xl content-start gap-4 px-4 py-5 lg:px-[26px] lg:py-[22px]";
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-const OUTCOME_HEADLINE: Record<FeedbackStatus, string> = {
-  new: "Open",
-  planned: "Planned — we decided to implement this",
-  implemented: "Implemented",
-  not_doing: "Not doing",
-  done: "Done",
-};
-
 /**
- * /settings/feedback:
- * - App admins get an inbox-style view across all feedback: filter by status or "Needs reply",
- *   open a thread, set an outcome (planned / implemented / not doing / done / new) with a reason,
- *   and reply back and forth with the sender.
- * - Regular members get "My feedback": their own reports, outcomes with reasons, and two-way
- *   threads where they can reply back.
+ * /settings/feedback (app admins only):
+ * Filter by status or "Needs reply", open a thread, set an outcome
+ * (planned / implemented / not doing / done / new) with a reason,
+ * and reply back and forth with the sender.
  */
 export function FeedbackPage({ initialId }: { initialId?: string }) {
   const user = useCurrentUser();
   const admin = !!user.admin;
   const navigate = useNavigate();
-  const [scope, setScope] = useState<"all" | "mine">("all");
   const [filter, setFilter] = useState<FeedbackFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null);
-  const mineOnly = !admin || scope === "mine";
-  const { reports, loading, error, reload } = useFeedbackReports(true, { mineOnly });
+  const { reports, loading, error, reload } = useFeedbackReports(admin, { mineOnly: false });
+
+  useEffect(() => {
+    if (!admin) {
+      void navigate({ to: "/inbox", replace: true });
+    }
+  }, [admin, navigate]);
 
   // Sync deep-linked ?id= changes (e.g. clicking an Inbox notification while already on the page).
   useEffect(() => {
@@ -86,10 +60,7 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
   }, [initialId]);
 
   const ordered = useMemo(() => inboxOrder(reports), [reports]);
-  const visible = useMemo(
-    () => (admin && !mineOnly ? filterFeedbackReports(ordered, filter) : ordered),
-    [admin, mineOnly, ordered, filter],
-  );
+  const visible = useMemo(() => filterFeedbackReports(ordered, filter), [ordered, filter]);
 
   // Desktop auto-selects the first visible thread when nothing is selected (or the selection
   // was filtered out). On narrow screens, selecting opens the detail view and Back returns to list.
@@ -97,7 +68,6 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
     if (selectedId) {
       const exact = visible.find((r) => r.id === selectedId);
       if (exact) return exact;
-      // If deep-linked via notification while a filter hid it, still find in full list.
       const any = ordered.find((r) => r.id === selectedId);
       if (any) return any;
     }
@@ -109,17 +79,6 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
   useEffect(() => {
     if (initialId) setMobileOpen(true);
   }, [initialId]);
-
-  function selectReport(id: string) {
-    setSelectedId(id);
-    setMobileOpen(true);
-    void navigate({ to: "/settings/feedback", search: { id }, replace: true });
-  }
-
-  function backToList() {
-    setMobileOpen(false);
-    void navigate({ to: "/settings/feedback", search: {}, replace: true });
-  }
 
   const counts = useMemo(() => {
     const c: Record<FeedbackFilter, number> = {
@@ -138,6 +97,34 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
     return c;
   }, [ordered]);
 
+  if (!admin) {
+    return (
+      <div className={PAGE}>
+        <EmptyState
+          icon={<ShieldAlert />}
+          title="App admins only"
+          body="You don't have access to feedback triage. Replies to any feedback you send appear in your Inbox."
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link to="/inbox">Go to Inbox</Link>
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  function selectReport(id: string) {
+    setSelectedId(id);
+    setMobileOpen(true);
+    void navigate({ to: "/settings/feedback", search: { id }, replace: true });
+  }
+
+  function backToList() {
+    setMobileOpen(false);
+    void navigate({ to: "/settings/feedback", search: {}, replace: true });
+  }
+
   const filterChips: { value: FeedbackFilter; label: string }[] = [
     { value: "all", label: "All" },
     { value: "needs_reply", label: "Needs reply" },
@@ -148,54 +135,19 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
     { value: "done", label: "Done" },
   ];
 
-  const subtitle = admin
-    ? FEEDBACK_LOCAL_ONLY
-      ? `Reports saved in this browser (latest ${FEEDBACK_LIST_LIMIT})`
-      : `Read, reply and decide on feedback people sent (latest ${FEEDBACK_LIST_LIMIT})`
-    : "Your feedback reports, outcomes and replies";
+  const subtitle = FEEDBACK_LOCAL_ONLY
+    ? `Reports saved in this browser (latest ${FEEDBACK_LIST_LIMIT})`
+    : `Read, reply and decide on feedback people sent (latest ${FEEDBACK_LIST_LIMIT})`;
 
   return (
     <div className={PAGE}>
       <PageHeader
-        title={admin ? "Feedback" : "My feedback"}
+        title="Feedback"
         subtitle={subtitle}
-        crumbs={[
-          { label: "Settings", link: { to: "/settings" } },
-          { label: admin ? "Feedback" : "My feedback" },
-        ]}
-        actions={
-          admin ? (
-            <div className="flex items-center gap-1 rounded-full border border-line bg-surface p-0.5">
-              {(
-                [
-                  ["all", "Inbox"],
-                  ["mine", "My feedback"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={scope === value}
-                  onClick={() => {
-                    setScope(value);
-                    setFilter("all");
-                  }}
-                  className={cn(
-                    "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
-                    scope === value
-                      ? "bg-foreground text-surface"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : undefined
-        }
+        crumbs={[{ label: "Settings", link: { to: "/settings" } }, { label: "Feedback" }]}
       />
 
-      {admin && !mineOnly && !loading && !error && ordered.length > 0 && (
+      {!loading && !error && ordered.length > 0 && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter feedback by status">
           {filterChips.map((chip) => {
             const count = counts[chip.value];
@@ -228,12 +180,8 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
       ) : ordered.length === 0 ? (
         <EmptyState
           icon={<MessageSquareText />}
-          title={admin && !mineOnly ? "No feedback yet" : "You haven't sent feedback yet"}
-          body={
-            admin && !mineOnly
-              ? "Reports show up here after someone sends one with the Feedback button."
-              : "Use the Feedback button in the sidebar whenever you spot something to improve. Replies and outcomes will show up here."
-          }
+          title="No feedback yet"
+          body="Reports show up here after someone sends one with the Feedback button."
         />
       ) : visible.length === 0 ? (
         <EmptyState
@@ -243,22 +191,21 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
         />
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,330px)_minmax(0,1fr)]">
-          {/* List column */}
           <ul
-            aria-label={admin && !mineOnly ? "Feedback inbox" : "My feedback"}
-            className={cn("grid gap-2", mobileOpen && active ? "hidden lg:grid" : "grid")}
+            aria-label="Feedback inbox"
+            className={cn("grid min-w-0 gap-2", mobileOpen && active ? "hidden lg:grid" : "grid")}
           >
             {visible.map((r) => {
               const isSelected = active?.id === r.id;
               const activityAt = r.lastReplyAt ?? r.createdAt;
               return (
-                <li key={r.id}>
+                <li key={r.id} className="min-w-0">
                   <button
                     type="button"
                     onClick={() => selectReport(r.id)}
                     aria-current={isSelected ? "true" : undefined}
                     className={cn(
-                      "glass grid w-full gap-1.5 rounded-card border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "glass grid w-full min-w-0 gap-1.5 rounded-card border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       isSelected
                         ? "border-primary bg-primary-soft/30"
                         : "border-line bg-surface hover:border-primary/40 hover:bg-surface-2/70",
@@ -269,24 +216,20 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
                         <ToneChip tone={feedbackStatusTone(r.status)}>
                           {feedbackStatusLabel(r.status)}
                         </ToneChip>
-                        {admin && r.needsAdminReply && <ToneChip tone="warn">Needs reply</ToneChip>}
+                        {r.needsAdminReply && <ToneChip tone="warn">Needs reply</ToneChip>}
                       </div>
                       <time dateTime={activityAt} className="text-[11px] tabular-nums text-faint">
                         {shortAgo(activityAt)}
                       </time>
                     </div>
-                    <p className="line-clamp-2 text-[13.5px] font-medium text-foreground">
+                    <p className="line-clamp-2 min-w-0 [overflow-wrap:anywhere] text-[13.5px] font-medium text-foreground">
                       <Sensitive kind="message">{r.message}</Sensitive>
                     </p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted-foreground">
-                      {admin && !mineOnly && (
-                        <>
-                          <span className="font-semibold text-foreground">
-                            <Sensitive kind="name">{r.senderName}</Sensitive>
-                          </span>
-                          <span aria-hidden="true">·</span>
-                        </>
-                      )}
+                      <span className="font-semibold text-foreground">
+                        <Sensitive kind="name">{r.senderName}</Sensitive>
+                      </span>
+                      <span aria-hidden="true">·</span>
                       <span>
                         {r.replies.length === 0
                           ? "No replies"
@@ -307,13 +250,11 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
             })}
           </ul>
 
-          {/* Thread detail column */}
           {active && (
-            <div className={cn(!mobileOpen && "hidden lg:block")}>
+            <div className={cn("min-w-0", !mobileOpen && "hidden lg:sticky lg:top-4 lg:block")}>
               <FeedbackThread
                 key={active.id}
                 report={active}
-                admin={admin}
                 onBack={backToList}
                 onChanged={reload}
               />
@@ -327,12 +268,10 @@ export function FeedbackPage({ initialId }: { initialId?: string }) {
 
 function FeedbackThread({
   report,
-  admin,
   onBack,
   onChanged,
 }: {
   report: FeedbackReport;
-  admin: boolean;
   onBack: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -344,7 +283,6 @@ function FeedbackThread({
   const [sendingReply, setSendingReply] = useState(false);
   const [replyTouched, setReplyTouched] = useState(false);
 
-  // Sync editor when the underlying report reloads from the database.
   useEffect(() => {
     setStatus(report.status);
     setReason(report.outcomeReason ?? "");
@@ -399,26 +337,24 @@ function FeedbackThread({
   return (
     <section
       aria-label="Feedback thread"
-      className="glass grid gap-4 rounded-card border border-line bg-surface p-4 sm:p-5"
+      className="glass grid min-w-0 gap-4 overflow-hidden rounded-card border border-line bg-surface p-4 sm:p-5"
     >
-      {/* Mobile back button */}
       <div className="lg:hidden">
         <Button type="button" variant="ghost" size="sm" onClick={onBack} className="-ml-2">
           <ArrowLeft className="size-4" aria-hidden="true" /> All feedback
         </Button>
       </div>
 
-      {/* Original feedback submission */}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <Thumbnail report={report} />
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
+        <FeedbackThumbnail report={report} />
         <div className="grid min-w-0 flex-1 content-start gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <ToneChip tone={feedbackStatusTone(report.status)}>
               {feedbackStatusLabel(report.status)}
             </ToneChip>
-            {admin && report.needsAdminReply && <ToneChip tone="warn">Needs reply</ToneChip>}
+            {report.needsAdminReply && <ToneChip tone="warn">Needs reply</ToneChip>}
           </div>
-          <p className="whitespace-pre-wrap break-words text-[14.5px] leading-relaxed text-foreground">
+          <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-[14.5px] leading-relaxed text-foreground">
             <Sensitive kind="message">{report.message}</Sensitive>
           </p>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -428,7 +364,7 @@ function FeedbackThread({
             <span aria-hidden="true">·</span>
             <span className="break-all">{page}</span>
             <span aria-hidden="true">·</span>
-            <time dateTime={report.createdAt}>{when(report.createdAt)}</time>
+            <time dateTime={report.createdAt}>{formatFeedbackTimestamp(report.createdAt)}</time>
             {!report.screenshotPath && (
               <>
                 <span aria-hidden="true">·</span>
@@ -439,120 +375,113 @@ function FeedbackThread({
         </div>
       </div>
 
-      {/* Outcome banner (visible to sender when set; admins get the interactive editor below) */}
-      {!admin && report.status !== "new" && <OutcomeBanner report={report} />}
-
-      {/* Admin outcome editor */}
-      {admin && (
-        <form
-          onSubmit={saveOutcome}
-          className="grid gap-3 rounded-card border border-line bg-surface-2/60 p-3.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-              Outcome
-            </Label>
-            {report.outcomeAt && report.status !== "new" && (
-              <span className="text-[11.5px] text-muted-foreground">
-                Updated <time dateTime={report.outcomeAt}>{when(report.outcomeAt)}</time>
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Feedback outcome">
-            {FEEDBACK_STATUSES.map((s) => {
-              const picked = status === s;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={picked}
-                  disabled={savingOutcome}
-                  onClick={() => setStatus(s)}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    picked
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-line bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground",
-                  )}
-                >
-                  {picked && <Check className="size-3" aria-hidden="true" />}
-                  {feedbackStatusLabel(s)}
-                </button>
-              );
-            })}
-          </div>
-          {status !== "new" && (
-            <div className="grid gap-1">
-              <Label htmlFor={`outcome-reason-${report.id}`} className="text-xs font-semibold">
-                Reason for the sender
-              </Label>
-              <Textarea
-                id={`outcome-reason-${report.id}`}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                rows={2}
-                disabled={savingOutcome}
-                placeholder="Share a short note explaining the decision (optional)…"
-              />
-              <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                <span className={cn("text-bad", !reasonProblem && "invisible")}>
-                  {reasonProblem ?? "\u00a0"}
-                </span>
-                <span
-                  className={cn(
-                    "tabular-nums text-muted-foreground",
-                    reason.trim().length > FEEDBACK_REASON_MAX_LENGTH && "text-bad",
-                  )}
-                >
-                  {reason.trim().length} / {FEEDBACK_REASON_MAX_LENGTH}
-                </span>
-              </div>
-            </div>
+      <form
+        onSubmit={saveOutcome}
+        className="grid gap-3 rounded-card border border-line bg-surface-2/60 p-3.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+            Outcome
+          </Label>
+          {report.outcomeAt && report.status !== "new" && (
+            <span className="text-[11.5px] text-muted-foreground">
+              Updated{" "}
+              <time dateTime={report.outcomeAt}>{formatFeedbackTimestamp(report.outcomeAt)}</time>
+            </span>
           )}
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11.5px] text-muted-foreground">
-              {status === "new"
-                ? "Reopening clears the saved outcome."
-                : "Saving notifies the sender in their Inbox."}
-            </p>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={savingOutcome || !!reasonProblem || !outcomeDirty}
-            >
-              {savingOutcome ? "Saving…" : "Save outcome"}
-            </Button>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Feedback outcome">
+          {FEEDBACK_STATUSES.map((s) => {
+            const picked = status === s;
+            return (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={picked}
+                disabled={savingOutcome}
+                onClick={() => setStatus(s)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                  picked
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-line bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+                )}
+              >
+                {picked && <Check className="size-3" aria-hidden="true" />}
+                {feedbackStatusLabel(s)}
+              </button>
+            );
+          })}
+        </div>
+        {status !== "new" && (
+          <div className="grid gap-1">
+            <Label htmlFor={`outcome-reason-${report.id}`} className="text-xs font-semibold">
+              Reason for the sender
+            </Label>
+            <Textarea
+              id={`outcome-reason-${report.id}`}
+              {...sensitive("message")}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              disabled={savingOutcome}
+              placeholder="Share a short note explaining the decision (optional)…"
+            />
+            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+              <span className={cn("text-bad", !reasonProblem && "invisible")}>
+                {reasonProblem ?? "\u00a0"}
+              </span>
+              <span
+                className={cn(
+                  "tabular-nums text-muted-foreground",
+                  reason.trim().length > FEEDBACK_REASON_MAX_LENGTH && "text-bad",
+                )}
+              >
+                {reason.trim().length} / {FEEDBACK_REASON_MAX_LENGTH}
+              </span>
+            </div>
           </div>
-        </form>
-      )}
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11.5px] text-muted-foreground">
+            {status === "new"
+              ? "Reopening clears the saved outcome."
+              : "Saving notifies the sender in their Inbox."}
+          </p>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={savingOutcome || !!reasonProblem || !outcomeDirty}
+          >
+            {savingOutcome ? "Saving…" : "Save outcome"}
+          </Button>
+        </div>
+      </form>
 
-      {/* Conversation thread */}
       <div className="grid gap-2.5 border-t border-line pt-4">
         <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
           Conversation
         </h3>
         {report.replies.length === 0 ? (
           <p className="rounded-lg border border-dashed border-line px-3.5 py-3 text-xs text-muted-foreground">
-            {admin
-              ? "No replies yet. Send a message below and the sender will get a notification."
-              : "No replies yet. You'll get a notification in your Inbox when we respond, or you can add more details below."}
+            No replies yet. Send a message below and the sender will get a notification.
           </p>
         ) : (
-          <ol className="grid gap-2.5" aria-label="Replies">
+          <ol className="grid min-w-0 gap-2.5" aria-label="Replies">
             {report.replies.map((reply) => (
               <ReplyBubble key={reply.id} reply={reply} />
             ))}
           </ol>
         )}
 
-        {/* Reply composer */}
         <form onSubmit={sendReply} className="mt-1 grid gap-2">
           <Label htmlFor={`feedback-reply-${report.id}`} className="sr-only">
             Write a reply
           </Label>
           <Textarea
             id={`feedback-reply-${report.id}`}
+            {...sensitive("message")}
             value={replyBody}
             onChange={(e) => setReplyBody(e.target.value)}
             onBlur={() => replyBody.length > 0 && setReplyTouched(true)}
@@ -565,11 +494,7 @@ function FeedbackThread({
             rows={3}
             disabled={sendingReply}
             aria-invalid={showReplyProblem}
-            placeholder={
-              admin
-                ? "Reply to the sender… (Ctrl+Enter to send)"
-                : "Reply back or add details… (Ctrl+Enter to send)"
-            }
+            placeholder="Reply to the sender… (Ctrl+Enter to send)"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3 text-xs">
@@ -595,111 +520,5 @@ function FeedbackThread({
         </form>
       </div>
     </section>
-  );
-}
-
-function OutcomeBanner({ report }: { report: FeedbackReport }) {
-  const Icon =
-    report.status === "planned" ? Clock : report.status === "not_doing" ? XCircle : CheckCircle2;
-  const toneClass =
-    report.status === "planned"
-      ? "border-warn/40 bg-warn-soft/70 text-warn-ink"
-      : report.status === "not_doing"
-        ? "border-line bg-surface-2 text-foreground"
-        : "border-good/40 bg-good-soft/70 text-good";
-
-  return (
-    <div className={cn("grid gap-1 rounded-card border px-3.5 py-3", toneClass)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[13px] font-bold">
-          <Icon className="size-4 shrink-0" aria-hidden="true" />
-          {OUTCOME_HEADLINE[report.status]}
-        </span>
-        {report.outcomeAt && (
-          <time dateTime={report.outcomeAt} className="text-[11px] opacity-80">
-            {when(report.outcomeAt)}
-          </time>
-        )}
-      </div>
-      {report.outcomeReason && (
-        <p className="whitespace-pre-wrap break-words text-[13px] text-foreground">
-          <Sensitive kind="message">{report.outcomeReason}</Sensitive>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ReplyBubble({ reply }: { reply: FeedbackReply }) {
-  return (
-    <li
-      className={cn(
-        "grid gap-1 rounded-card border px-3.5 py-2.5",
-        reply.isAdmin ? "border-primary/25 bg-primary-soft/35" : "border-line bg-surface-2/70",
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-1.5">
-          <span className="font-bold text-foreground">
-            <Sensitive kind="name">{reply.authorName}</Sensitive>
-          </span>
-          {reply.isAdmin && <ToneChip tone="info">Admin</ToneChip>}
-        </div>
-        <time dateTime={reply.createdAt} className="text-[11px] text-muted-foreground">
-          {when(reply.createdAt)}
-        </time>
-      </div>
-      <p className="whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-foreground">
-        <Sensitive kind="message">{reply.body}</Sensitive>
-      </p>
-    </li>
-  );
-}
-
-function Thumbnail({ report }: { report: FeedbackReport }) {
-  const url = useFeedbackImageUrl(report);
-  const [open, setOpen] = useState(false);
-  const box =
-    "grid h-24 w-full shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2 sm:w-36";
-  if (!report.screenshotPath) return null;
-  if (url === null)
-    return (
-      <div className={`${box} text-faint`} role="img" aria-label="Screenshot unavailable">
-        <ImageOff className="size-5" aria-hidden="true" />
-      </div>
-    );
-  if (url === undefined) return <div className={`${box} animate-pulse`} aria-hidden="true" />;
-  return (
-    <>
-      <button
-        type="button"
-        className={`${box} cursor-pointer focus-visible:outline-2 focus-visible:outline-ring`}
-        onClick={() => setOpen(true)}
-        aria-label="Open the screenshot"
-      >
-        <img
-          {...sensitive("photo")}
-          src={url}
-          alt=""
-          className="size-full object-cover object-top"
-        />
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[92dvh] max-w-4xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Screenshot</DialogTitle>
-            <DialogDescription>
-              <Sensitive kind="name">{report.senderName}</Sensitive>, {when(report.createdAt)}
-            </DialogDescription>
-          </DialogHeader>
-          <img
-            {...sensitive("photo")}
-            src={url}
-            alt="What the sender was looking at"
-            className="w-full rounded-lg border border-line"
-          />
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }

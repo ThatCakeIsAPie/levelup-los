@@ -4,7 +4,7 @@
  * logic on top of it: which columns take which card, and the numbers a column shows.
  */
 import type { AfterRegistered, AfterRegisteredCard } from "./afterRegistered";
-import { POST_REGISTRATION_BAND, type PipelineColumn } from "./types";
+import { POST_REGISTRATION_BAND, REVISIT, type PipelineColumn } from "./types";
 
 /** A prospect's card, or the card of a registered person (an apprentice or IBO) in progress. */
 export type CardKind = "prospect" | "registered";
@@ -15,6 +15,7 @@ export const isAfterRegisteredStep = (c: Pick<PipelineColumn<string>, "kind" | "
 
 /**
  * May a card of this kind be dropped on this column?
+ *  - Virtual `Ready to revisit` (`revisit`) column: never a drop target (auto-surfaced).
  *  - A registered person's card: Registered and the steps after it, nothing else.
  *  - A prospect's card: every column it could go to before (Registered included), not a step after
  *    Registered (they register first).
@@ -22,17 +23,17 @@ export const isAfterRegisteredStep = (c: Pick<PipelineColumn<string>, "kind" | "
  */
 export function canDropOn(
   kind: CardKind,
-  column: Pick<PipelineColumn<string>, "kind" | "band">,
+  column: Pick<PipelineColumn<string>, "kind" | "band"> & { id?: string },
 ): boolean {
+  if (column.id === REVISIT) return false;
   if (kind === "registered") return column.band === POST_REGISTRATION_BAND;
   return !isAfterRegisteredStep(column);
 }
 
 /** The columns the "Move to…" menu offers for a card of this kind (the board's columns, in order). */
-export function moveChoices<C extends Pick<PipelineColumn<string>, "kind" | "band">>(
-  kind: CardKind,
-  columns: readonly C[],
-): C[] {
+export function moveChoices<
+  C extends Pick<PipelineColumn<string>, "kind" | "band"> & { id?: string },
+>(kind: CardKind, columns: readonly C[]): C[] {
   return columns.filter((c) => canDropOn(kind, c));
 }
 

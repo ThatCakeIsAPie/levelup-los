@@ -43,9 +43,14 @@ import { seedCustomerPipeline } from "@/data/customerPipeline/seed";
 import { seedCardTasks } from "@/data/cardTasks/seed";
 import { seedDeputies, seedFeatureSwitches } from "@/data/team/seed";
 import { deputyOfIds } from "@/data/team/rules";
-import { visibleEntries } from "@/data/customerPipeline/rules";
 import { WORKSPACE_ID } from "@/data/chat/types";
-import { filterAttendances, visibleCustomers, visibleIdSet, type Viewer } from "@/data/access";
+import {
+  filterAttendances,
+  visibleCustomers,
+  visibleIdSet,
+  visibleTeamIds,
+  type Viewer,
+} from "@/data/access";
 import type { CrmPerson } from "@/stores/peopleStore";
 import { goalToRow } from "@/data/remote/rows";
 
@@ -252,6 +257,10 @@ emit(
       ["business_start_date", "date"],
       ["joined_date", "date"],
       ["owner_id", "text"],
+      ["list_tier", "text"],
+      ["rating", "text"],
+      ["how_known", "text"],
+      ["added_by", "text"],
       ["monthly_volume", "num"],
       ["notes", "text"],
       ["pipeline_stage", "text"],
@@ -275,6 +284,10 @@ emit(
       p.businessStartDate,
       p.joinedDate,
       p.ownerId,
+      p.listTier,
+      p.rating,
+      p.howKnown,
+      p.addedBy,
       p.monthlyVolume,
       p.notes,
       p.pipelineStage,
@@ -282,7 +295,6 @@ emit(
       p.tags ?? [],
       p.losUid,
       p.dittoSince,
-      // A name on a list as the referrer would come after the lists; the seed has none.
       p.referredBy,
     ]),
   ),
@@ -873,6 +885,8 @@ emit(
       ["rating", "text"],
       ["source", "text"],
       ["dropped_at", "ts"],
+      ["revisit_at", "date"],
+      ["revisit_note", "text"],
       ["updated_at", "ts"],
     ],
     pipeline.cards.map((c) => [
@@ -884,6 +898,8 @@ emit(
       c.rating,
       c.source,
       c.droppedAt,
+      c.revisitAt,
+      c.revisitNote,
       c.updatedAt,
     ]),
   ),
@@ -922,6 +938,7 @@ emit(
       ["person_id", "text"],
       ["workspace_id", "text"],
       ["mg1_goal", "num"],
+      ["customer_meeting_goal", "num"],
       ["target_contact_to_meeting", "num"],
       ["target_meeting_to_plan", "num"],
       ["target_plan_to_registered", "num"],
@@ -931,6 +948,7 @@ emit(
       t.personId,
       WORKSPACE_ID,
       t.mg1Goal,
+      t.customerMeetingGoal,
       t.targets?.contactToMeeting,
       t.targets?.meetingToPlan,
       t.targets?.planToRegistered,
@@ -977,52 +995,10 @@ emit(`
 alter table public.stat_requests enable trigger user;
 `);
 
-section("Your list and the customer pipeline (seedCustomerPipeline)");
-emit(`-- History moves of names no longer on a list keep their "xl-..." entry ids
--- (moves keep no link to entries). Names at First sale / On Ditto link to
--- the seed's existing customers, so no people are made here.
+section("Customer pipeline (seedCustomerPipeline)");
+emit(`-- History moves of contacts no longer on the board keep their "xl-..." ids
+-- (moves keep no link to people). Contacts themselves live in public.people.
 `);
-emit(
-  insert(
-    "public.list_entries",
-    [
-      ["id", "text"],
-      ["workspace_id", "text"],
-      ["owner_id", "text"],
-      ["name", "text"],
-      ["how_known", "text"],
-      ["phone", "text"],
-      ["email", "text"],
-      ["notes", "text"],
-      ["rating", "text"],
-      ["customer_id", "text"],
-      ["prospect_id", "text"],
-      ["referred_by", "text"],
-      ["referred_by_entry", "text"],
-      ["added_by", "text"],
-      ["created_at", "ts"],
-      ["updated_at", "ts"],
-    ],
-    customerPipeline.entries.map((e) => [
-      e.id,
-      WORKSPACE_ID,
-      e.ownerId,
-      e.name,
-      e.howKnown,
-      e.phone,
-      e.email,
-      e.notes,
-      e.rating,
-      e.customerId,
-      e.prospectId,
-      e.referredBy,
-      e.referredByEntry,
-      e.addedBy,
-      e.createdAt,
-      e.updatedAt,
-    ]),
-  ),
-);
 emit(
   insert(
     "public.customer_steps",
@@ -1067,6 +1043,8 @@ emit(
       ["workspace_id", "text"],
       ["column_id", "text"],
       ["entered_at", "ts"],
+      ["revisit_at", "date"],
+      ["revisit_note", "text"],
       ["updated_at", "ts"],
     ],
     customerPipeline.cards.map((c) => [
@@ -1074,6 +1052,8 @@ emit(
       WORKSPACE_ID,
       c.column,
       c.enteredAt,
+      c.revisitAt,
+      c.revisitNote,
       c.updatedAt,
     ]),
   ),
@@ -1522,12 +1502,14 @@ for (const u of DEMO_USERS) {
     ? { personId: u.personId, role: u.role, deputyOf }
     : { personId: u.personId, role: u.role };
   const ids = visibleIdSet(people, v);
+  const teamIds = visibleTeamIds(people, v);
+  const candidate = u.role === "candidate";
   t.push(`\nselect pg_temp.login(${str(u.personId)}); -- ${u.name} (${u.role})`);
   check(
     `select is(array(select id from public.people where id = any(${seedPeopleIds}) order by id collate "C"), ${arr([...ids])}, ${str(`${u.name}: people match access.ts`)});`,
   );
   check(
-    `select is(array(select id from public.people where biz_class = 'customer' and id = any(${seedPeopleIds}) order by id collate "C"), ${arr(visibleCustomers(people, v).map((c) => c.id))}, ${str(`${u.name}: only own customers`)});`,
+    `select is(array(select id from public.people where biz_class = 'customer' and id = any(${seedPeopleIds}) order by id collate "C"), ${arr(visibleCustomers(people, v).map((c) => c.id))}, ${str(`${u.name}: visible customers match access.ts`)});`,
   );
   check(
     `select is(array(select id from public.attendances where id = any(${seedAttendanceIds}) order by id collate "C"), ${arr(filterAttendances(attendances, ids).map((a) => a.id))}, ${str(`${u.name}: attendance rows of visible people`)});`,
@@ -1536,7 +1518,7 @@ for (const u of DEMO_USERS) {
     `select is((select count(*)::int from public.contacts where id = any(${arr(contacts.map((c) => c.id))})), ${contacts.filter((c) => ids.has(c.personId)).length}, ${str(`${u.name}: contacts with visible people`)});`,
   );
   check(
-    `select is((select count(*)::int from public.sales where id = any(${arr(sales.map((x) => x.id))})), ${sales.filter((s) => ids.has(s.customerId) || (!!s.personId && ids.has(s.personId))).length}, ${str(`${u.name}: sales of visible customers or sellers`)});`,
+    `select is((select count(*)::int from public.sales where id = any(${arr(sales.map((x) => x.id))})), ${sales.filter((s) => s.personId === u.personId || (!!s.personId && teamIds.has(s.personId) && ids.has(s.customerId))).length}, ${str(`${u.name}: sales of visible customers or sellers`)});`,
   );
   check(
     `select is((select count(*)::int from public.pv_overrides), ${pvOverrides.filter((o) => ids.has(o.personId)).length}, ${str(`${u.name}: monthly PV of visible people`)});`,
@@ -1550,25 +1532,19 @@ for (const u of DEMO_USERS) {
   check(
     `select is((select count(*)::int from public.events where id = any(${arr(events.map((e) => e.id))})), ${events.length}, ${str(`${u.name}: everyone sees every event`)});`,
   );
-  // Pipeline: cards of visible prospects and moves of visible owners (not candidates).
-  const candidate = u.role === "candidate";
+  // Recruiting pipeline: cards of visible people and moves of visible team owners (not candidates).
   check(
-    `select is((select count(*)::int from public.pipeline_cards where person_id = any(${arr(pipeline.cards.map((c) => c.personId))})), ${candidate ? 0 : pipeline.cards.filter((c) => ids.has(c.personId)).length}, ${str(`${u.name}: pipeline cards of visible prospects`)});`,
+    `select is((select count(*)::int from public.pipeline_cards where person_id = any(${arr(pipeline.cards.map((c) => c.personId))})), ${candidate ? 0 : pipeline.cards.filter((c) => ids.has(c.personId)).length}, ${str(`${u.name}: pipeline cards of visible contacts`)});`,
   );
   check(
-    `select is((select count(*)::int from public.pipeline_moves where id like 'pm%'), ${candidate ? 0 : pipeline.moves.filter((m) => ids.has(m.ownerId)).length}, ${str(`${u.name}: pipeline moves of their team`)});`,
+    `select is((select count(*)::int from public.pipeline_moves where id like 'pm%'), ${candidate ? 0 : pipeline.moves.filter((m) => teamIds.has(m.ownerId)).length}, ${str(`${u.name}: pipeline moves of their team`)});`,
   );
-  // Lists: the viewer's own and their downline's (rules.ts visibleEntries).
-  const entries = visibleEntries(customerPipeline.entries, people, v);
-  const entryIds = new Set(entries.map((e) => e.id));
+  // Customer pipeline: cards and moves of visible team owners (not candidates).
   check(
-    `select is(array(select id from public.list_entries where id like 'le-%' order by id collate "C"), ${arr(entries.map((e) => e.id))}, ${str(`${u.name}: list entries match visibleEntries`)});`,
+    `select is((select count(*)::int from public.customer_cards where entry_id = any(${arr(customerPipeline.cards.map((c) => c.entryId))})), ${candidate ? 0 : customerPipeline.cards.filter((c) => ids.has(c.entryId)).length}, ${str(`${u.name}: customer cards of visible contacts`)});`,
   );
   check(
-    `select is((select count(*)::int from public.customer_cards where entry_id like 'le-%'), ${customerPipeline.cards.filter((c) => entryIds.has(c.entryId)).length}, ${str(`${u.name}: customer cards of visible lists`)});`,
-  );
-  check(
-    `select is((select count(*)::int from public.customer_moves where id like 'cm%'), ${candidate ? 0 : customerPipeline.moves.filter((m) => ids.has(m.ownerId)).length}, ${str(`${u.name}: customer moves of their team`)});`,
+    `select is((select count(*)::int from public.customer_moves where id like 'cm%'), ${candidate ? 0 : customerPipeline.moves.filter((m) => teamIds.has(m.ownerId)).length}, ${str(`${u.name}: customer moves of their team`)});`,
   );
   t.push(`select pg_temp.logout();`);
 }

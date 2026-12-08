@@ -6,13 +6,19 @@ import { RatingChip, SectionCard, ToneChip, Sensitive } from "@/components/brand
 import { Button } from "@/components/ui/button";
 import { toastWithUndo } from "@/components/log/quickLog";
 import {
+  canSeeRecruitingFor,
   dropPipelineCard,
+  isArchived,
+  isContact,
   moveChoices,
   parseDate,
   restorePipelineCard,
   useCardSummary,
+  useCurrentUser,
   useProspectPipeline,
   useStageNames,
+  useUplinePrivacyMap,
+  useVisiblePeople,
   type CrmPerson,
 } from "@/data";
 import { MoveMenu } from "@/modules/pipeline/moveCard";
@@ -25,24 +31,57 @@ const LINK =
   "rounded-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
- * A prospect's place on the pipeline board and how they got there (also the
- * history of someone who registered). Nothing for people with no pipeline
- * history, or for candidates.
+ * Recruiting status, move menu, tasks/notes and pipeline history.
+ * For Contacts, always renders Recruiting status (respecting upline privacy)
+ * so both customer & recruiting appear side-by-side on the unified profile.
  */
 export function PipelineCard({ person }: { person: CrmPerson }) {
+  const me = useCurrentUser();
+  const people = useVisiblePeople({ includeArchived: true });
+  const privacyMap = useUplinePrivacyMap();
   const p = useProspectPipeline(person.id);
   const names = useStageNames("recruiting");
   const { move, dialog } = useMoveCard(p?.columns ?? []);
   const summary = useCardSummary({ board: "recruiting", id: person.id });
   const [all, setAll] = useState(false);
-  if (!p) return null;
+
+  const contactPerson = isContact(person);
+  const viewer = { personId: me.personId, role: me.role };
+  const canSeeRec =
+    me.role !== "candidate" &&
+    (!contactPerson || canSeeRecruitingFor(viewer, person, privacyMap, people));
+
+  if (!canSeeRec) return null;
+
+  if (!p) {
+    if (!contactPerson) return null;
+    return (
+      <SectionCard
+        title="Recruiting status"
+        action={
+          !isArchived(person) ? (
+            <Link to="/pipeline" search={{ board: "recruiting" }} className={LINK}>
+              Recruiting pipeline
+            </Link>
+          ) : undefined
+        }
+      >
+        <p className="text-[13px] text-muted-foreground">
+          {isArchived(person)
+            ? "Archived contact — not active on the recruiting pipeline."
+            : "Not in the recruiting pipeline yet."}
+        </p>
+      </SectionCard>
+    );
+  }
+
   const history = all ? p.history : p.history.slice(0, 4);
 
   return (
     <SectionCard
-      title="Pipeline"
+      title={contactPerson ? "Recruiting status" : "Pipeline"}
       action={
-        <Link to="/pipeline" className={LINK}>
+        <Link to="/pipeline" search={{ board: "recruiting", person: person.id }} className={LINK}>
           Open board
         </Link>
       }
@@ -54,7 +93,7 @@ export function PipelineCard({ person }: { person: CrmPerson }) {
           </span>
           <div className="flex flex-wrap items-center gap-2 text-[14px]">
             <b>{p.ownStep ?? p.column.label}</b>
-            <RatingChip rating={p.card?.rating} />
+            <RatingChip rating={person.rating ?? p.card?.rating} />
             {p.stale && (
               <ToneChip tone="warn" icon={ClockAlert}>
                 No movement in {ageLong(p.days)}
@@ -64,17 +103,19 @@ export function PipelineCard({ person }: { person: CrmPerson }) {
           <span className="text-[12px] text-muted-foreground">
             {p.days === 0 ? "Moved here today" : `Here for ${ageLong(p.days)}`}
           </span>
-          <CardMeta summary={summary} ownerId={person.sponsorId ?? null} />
-          <MoveMenu
-            columns={moveChoices("prospect", p.columns)}
-            current={p.column.id}
-            align="start"
-            onMove={(to) => move(person.id, person.name, to)}
-          >
-            <Button variant="soft" size="sm" className="justify-self-start">
-              <MoveRight /> Move to…
-            </Button>
-          </MoveMenu>
+          <CardMeta summary={summary} ownerId={person.sponsorId ?? person.ownerId ?? null} />
+          {p.canMove && (
+            <MoveMenu
+              columns={moveChoices("prospect", p.columns)}
+              current={p.column.id}
+              align="start"
+              onMove={(to) => move(person.id, person.name, to)}
+            >
+              <Button variant="soft" size="sm" className="justify-self-start">
+                <MoveRight /> Move to…
+              </Button>
+            </MoveMenu>
+          )}
         </div>
       )}
       {p.onBoard && p.column && <CardFollowups card={{ board: "recruiting", id: person.id }} />}
@@ -137,7 +178,7 @@ export function PipelineCard({ person }: { person: CrmPerson }) {
           </Button>
         </div>
       )}
-      {p.dropped && (
+      {p.dropped && p.canMove && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-surface-2 px-3.5 py-3 text-[13px]">
           <span className="text-muted-foreground">Taken off the board for now.</span>
           <Button size="sm" variant="soft" onClick={() => restorePipelineCard(person.id)}>

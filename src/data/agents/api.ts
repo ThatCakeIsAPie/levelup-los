@@ -8,8 +8,10 @@ import { SUPABASE_URL } from "@/lib/config";
 import { parseAgentAccess, type AgentAccessInfo, type AuditEntry } from "./rules";
 import { connectorUrl, PAIRING_MINUTES, type AgentAccess } from "./text";
 
-/** The connector's address for this deployment's Supabase project. */
-export const CONNECTOR_URL = connectorUrl(SUPABASE_URL);
+const AGENT_URL_OVERRIDE = import.meta.env?.VITE_AGENT_URL?.trim().replace(/\/+$/, "") ?? "";
+
+/** The connector's address for this deployment's Supabase project (overridable in local dev). */
+export const CONNECTOR_URL = AGENT_URL_OVERRIDE || connectorUrl(SUPABASE_URL);
 
 /** The remote MCP endpoint URL for Claude, ChatGPT and other OAuth/MCP clients. */
 export const MCP_URL = `${CONNECTOR_URL}/mcp`;
@@ -21,6 +23,7 @@ export interface AgentConnection {
   access: AgentAccess;
   createdAt: string;
   lastUsedAt: string | null;
+  downlineWriteUntil: string | null;
 }
 
 /** A fresh one-time code. `createdAt` is the database's clock (the code lasts ten minutes from it). */
@@ -46,7 +49,7 @@ export interface OAuthAuthorizationCode {
 }
 
 /** `agent_connections` is read by named columns (`key_hash` is not granted: `select *` is refused). */
-const CONNECTION_COLUMNS = "id,label,access,created_at,last_used_at";
+const CONNECTION_COLUMNS = "id,label,access,created_at,last_used_at,downline_write_until";
 
 interface ConnectionRow {
   id: string;
@@ -54,14 +57,19 @@ interface ConnectionRow {
   access: string;
   created_at: string;
   last_used_at: string | null;
+  downline_write_until?: string | null;
 }
+
+const parseAccess = (raw: unknown): AgentAccess =>
+  raw === "delete" ? "delete" : raw === "write" ? "write" : "read";
 
 const toConnection = (r: ConnectionRow): AgentConnection => ({
   id: r.id,
   label: r.label,
-  access: r.access === "read" ? "read" : "write",
+  access: parseAccess(r.access),
   createdAt: r.created_at,
   lastUsedAt: r.last_used_at,
+  downlineWriteUntil: r.downline_write_until ?? null,
 });
 
 /** An error from the database as an Error carrying the server's own message. */
@@ -126,7 +134,7 @@ export async function approveOAuthRequest(input: {
   return {
     code: o.code,
     expiresAt: o.expires_at,
-    access: o.access === "read" ? "read" : "write",
+    access: parseAccess(o.access),
   };
 }
 
@@ -140,11 +148,45 @@ export async function createAgentPairing(access: AgentAccess): Promise<Pairing> 
   const expires = Date.parse(o.expires_at);
   return {
     code: o.code,
-    access: o.access === "read" ? "read" : "write",
+    access: parseAccess(o.access),
     expiresAt: o.expires_at,
     // The database's clock, not the browser's: the code was made `PAIRING_MINUTES` before it expires.
     createdAt: new Date(expires - PAIRING_MINUTES * 60_000).toISOString(),
   };
+}
+
+/** Change an existing active connection's access level live (read, write, or delete). */
+export async function setAgentConnectionAccess(
+  id: string,
+  access: AgentAccess,
+): Promise<AgentConnection> {
+  const { data, error } = await getSupabase().rpc("set_agent_connection_access", {
+    p_id: id,
+    p_access: access,
+  });
+  if (error) throw fail(error, "Could not change access level");
+  const r = (data ?? {}) as Partial<ConnectionRow>;
+  if (typeof r.id !== "string" || typeof r.label !== "string" || typeof r.created_at !== "string") {
+    throw new Error("Could not change access level");
+  }
+  return toConnection(r as ConnectionRow);
+}
+
+/** Enable (1–240 min) or clear (null/0) temporary downline write/delete access on a connection. */
+export async function setAgentConnectionDownlineGrant(
+  id: string,
+  minutes: number | null,
+): Promise<AgentConnection> {
+  const { data, error } = await getSupabase().rpc("set_agent_connection_downline_grant", {
+    p_id: id,
+    p_minutes: minutes ?? undefined,
+  });
+  if (error) throw fail(error, "Could not update downline access");
+  const r = (data ?? {}) as Partial<ConnectionRow>;
+  if (typeof r.id !== "string" || typeof r.label !== "string" || typeof r.created_at !== "string") {
+    throw new Error("Could not update downline access");
+  }
+  return toConnection(r as ConnectionRow);
 }
 
 /** Disconnect one of the person's agents (it cannot be undone). */

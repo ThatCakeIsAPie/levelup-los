@@ -75,15 +75,19 @@ describe("pipeline_team_settings rows with the check-in months", () => {
     ).toMatchObject(none);
   });
 
-  it("round-trips", () => {
+  it("round-trips check-in months, customer targets, and step target overrides", () => {
     const s = {
       personId: "p1",
       mg1Goal: null,
       targets: null,
+      customerTargets: { contactToMeeting: 45, meetingToSale: 55, saleToDitto: 35 },
+      stepTargets: { "step-book": 75, "step-mg2": 80 },
       checkIns: { ...DEFAULT_CHECK_IN_MONTHS, hot: 1 },
       updatedAt: "2026-11-01T00:00:00.000Z",
     };
     const back = teamSettingFromRow({ ...base, mg1_goal: null, ...teamSettingToRow(s) } as never);
     expect(back.checkIns).toEqual(s.checkIns);
+    expect(back.customerTargets).toEqual(s.customerTargets);
+    expect(back.stepTargets).toEqual(s.stepTargets);
   });
 });

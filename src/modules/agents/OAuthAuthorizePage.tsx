@@ -64,7 +64,7 @@ import { SentPanel } from "@/modules/login/SentPanel";
 /**
  * `/oauth/authorize`: browser consent screen for OAuth 2.1 AI clients (Claude, ChatGPT, CLI/desktop
  * MCP clients). Validates client + redirect_uri before ever redirecting, lets the signed-in person
- * pick Read and change vs Read only, creates a 10-minute single-use code via
+ * pick Read, change & delete, Read & change, or Read only, creates a 10-minute single-use code via
  * `create_agent_oauth_code()`, and redirects back with `code`, `state` and `iss`.
  */
 export function OAuthAuthorizePage({ search }: { search: Record<string, unknown> }) {
@@ -235,7 +235,7 @@ function ConsentScreen({ params }: { params: OAuthAuthorizeParams }) {
       <AuthHeading title={`Allow ${client.clientName} to connect?`}>
         <p>
           You'll be sent back to <span className="font-semibold text-foreground">{host}</span>.
-          Nothing can ever be deleted through this connection.
+          Downline writes stay off unless turned on in Settings for up to 4 hours.
         </p>
       </AuthHeading>
 
@@ -268,14 +268,20 @@ function ConsentScreen({ params }: { params: OAuthAuthorizeParams }) {
         <legend className="mb-1 text-[13px] font-semibold text-foreground">Access level</legend>
         <AccessOption
           selected={access === "write"}
-          title="Read and change"
-          description="Read your visible CRM data and add or update prospects, customers, tasks, notes and check-ins."
+          title="Read & change"
+          description="Read your visible CRM data and add or update prospects, customers, sales, events, tasks, notes and check-ins."
           onSelect={() => setAccess("write")}
+        />
+        <AccessOption
+          selected={access === "delete"}
+          title="Read, change & delete"
+          description="Everything in Read & change, plus archiving contacts, deleting tasks, notes, sales, events and learning, and undoing recent moves."
+          onSelect={() => setAccess("delete")}
         />
         <AccessOption
           selected={access === "read"}
           title="Read only"
-          description="Read your visible CRM data and team info only; cannot add or change anything."
+          description="Read your visible CRM data and team info only; cannot add, change or delete anything."
           onSelect={() => setAccess("read")}
         />
       </fieldset>

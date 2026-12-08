@@ -17,7 +17,6 @@ vi.hoisted(() => {
 
 import { useChatStore } from "../chat/store";
 import { useCustomerPipelineStore } from "../customerPipeline/store";
-import type { ListEntry } from "../customerPipeline/types";
 import { removePerson } from "../people";
 import { removeListEntry } from "../customerPipeline/mutations";
 import { cardTasks, useCardTasksStore } from "./store";
@@ -43,30 +42,25 @@ const as = (id: string) =>
 const tasks = () => cardTasks().tasks;
 const notes = () => cardTasks().notes;
 
-const entry = (over: Partial<ListEntry> = {}): ListEntry => ({
-  id: "le-test",
-  ownerId: "4",
-  name: "Lee List",
-  howKnown: null,
-  phone: null,
-  email: null,
-  notes: null,
-  rating: null,
-  customerId: null,
-  prospectId: null,
-  referredBy: null,
-  referredByEntry: null,
-  addedBy: "4",
-  createdAt: "2026-11-01T10:00:00.000Z",
-  updatedAt: "2026-11-01T10:00:00.000Z",
-  ...over,
-});
 const LIST: CardRef = { board: "customer", id: "le-test" };
 
 beforeEach(() => {
-  usePeopleStore.setState({ people: seedPeople() });
+  usePeopleStore.setState({
+    people: [
+      ...seedPeople(),
+      {
+        id: "le-test",
+        name: "Lee List",
+        bizClass: "contact",
+        ownerId: "4",
+        sponsorId: "4",
+        listTier: "B",
+        addedBy: "4",
+        joinedDate: "2026-11-01",
+      },
+    ],
+  });
   useCustomerPipelineStore.setState({
-    entries: [entry()],
     cards: [],
     moves: [],
     steps: [],
@@ -300,12 +294,16 @@ describe("when a card's subject goes", () => {
     expect(notes()).toHaveLength(0);
   });
 
-  it("removing a list name takes its tasks and notes with it", () => {
+  it("archiving via removeListEntry hides the contact from card editing; deleting removes tasks and notes", () => {
     as("4");
     addCardTask(LIST, { title: "On the list" });
     addCardNote(LIST, "A note");
     addCardTask(PROSPECT, { title: "Kept" });
     removeListEntry("le-test");
+    expect(usePeopleStore.getState().getById("le-test")?.archivedAt).toBeTruthy();
+    expect(canEditCard(LIST)).toBe(false);
+    // Permanent removal cascades both customer and recruiting card tasks/notes.
+    removePerson("le-test");
     expect(tasks().map((t) => t.title)).toEqual(["Kept"]);
     expect(notes()).toHaveLength(0);
     removeCardFollowups({ entryId: "nothing" });

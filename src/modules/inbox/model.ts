@@ -257,7 +257,7 @@ export function useInboxRows(): InboxRow[] {
               ? `${first(actor)} shared their pipeline numbers with you`
               : `${first(actor)} declined to share their pipeline numbers`,
             sub: ok ? "They show under “Shared with you” in Conversions" : "",
-            target: ok ? { kind: "pipeline", tab: "conversions" } : null,
+            target: ok ? { kind: "pipeline" } : null,
           });
           break;
         }
