@@ -60,6 +60,7 @@ import type { Tone } from "@/components/brand";
 import { listParam, parseListParam, toggleInList } from "@/lib/searchList";
 
 export type Segment = "contacts" | "team";
+export type ContactsScope = "team" | "mine";
 
 export type StageKey = PersonType | "apprentice" | "ibo";
 export type TeamStageKey = "apprentice" | "ibo";
@@ -162,6 +163,8 @@ export interface PersonRow {
   canArchive: boolean;
   referralSource: boolean;
   isSelf: boolean;
+  /** True when this contact belongs directly to the signed-in user. */
+  isMine?: boolean;
   upline?: CrmPerson;
   contact: ContactState;
   showRate: { attended: number; eligible: number; pct: number };
@@ -377,6 +380,7 @@ export function usePeopleRows(): {
           contactPerson && !isSelf && canArchiveContactFor(viewer, p, privacyMap, allPeople),
         referralSource: kind.referralSource,
         isSelf,
+        isMine: contactPerson && uplineId === user.personId,
         upline: uplineId ? byId.get(uplineId) : undefined,
         contact,
         showRate: getPersonShowRate(p.id, attendances, events),
@@ -479,6 +483,7 @@ const SORT_KEYS = new Set<string>(
 
 export interface Filters {
   q: string;
+  scope: ContactsScope;
   stages: StageKey[];
   tiers: TierFilter[];
   ratings: RatingFilter[];
@@ -494,6 +499,7 @@ export interface Filters {
 
 export const DEFAULT_FILTERS: Filters = {
   q: "",
+  scope: "team",
   stages: [],
   tiers: [],
   ratings: [],
@@ -513,6 +519,7 @@ export const DEFAULT_FILTERS: Filters = {
 
 export interface PeopleSearch {
   seg?: Segment | "customers";
+  scope?: ContactsScope;
   q?: string;
   tier?: string;
   rating?: string;
@@ -551,6 +558,7 @@ export function validatePeopleSearch(s: Record<string, unknown>): PeopleSearch {
       : s.seg === "contacts" || s.seg === "customers"
         ? "contacts"
         : undefined;
+  const scope = s.scope === "mine" ? "mine" : undefined;
   const cust =
     typeof s.cust === "string" && (CUSTOMER_STATUS_KEYS as readonly string[]).includes(s.cust)
       ? (s.cust as CustomerStatusFilter)
@@ -564,6 +572,7 @@ export function validatePeopleSearch(s: Record<string, unknown>): PeopleSearch {
 
   return {
     seg,
+    scope,
     q: typeof s.q === "string" && s.q.trim() !== "" ? s.q : undefined,
     tier: listParam(parseListParam(s.tier, TIER_KEYS)),
     rating: listParam(parseListParam(s.rating, RATING_KEYS)),
@@ -599,6 +608,7 @@ export function filtersFromSearch(s: PeopleSearch): { segment: Segment; filters:
     segment,
     filters: {
       q: s.q ?? "",
+      scope: segment === "contacts" && s.scope === "mine" ? "mine" : "team",
       stages: segment === "team" ? (parseListParam(s.stage, STAGE_KEYS) ?? []) : [],
       tiers: segment === "contacts" ? (parseListParam(s.tier, TIER_KEYS) ?? []) : [],
       ratings: segment === "contacts" ? (parseListParam(s.rating, RATING_KEYS) ?? []) : [],
@@ -625,6 +635,7 @@ export function searchFromFilters(segment: Segment, f: Filters): PeopleSearch {
         : String(f.minMonthly);
   return {
     seg: segment === "team" ? "team" : undefined,
+    scope: segment === "contacts" && f.scope === "mine" ? "mine" : undefined,
     q: f.q || undefined,
     tier: segment === "contacts" ? listParam(f.tiers) : undefined,
     rating: segment === "contacts" ? listParam(f.ratings) : undefined,
@@ -714,6 +725,7 @@ export function baseFilter(rows: PersonRow[], segment: Segment, f: Filters): Per
     if (!matchesAttention(r, f.attention)) return false;
     if (locations.size && !locations.has(r.person.location ?? "")) return false;
     if (segment === "contacts") {
+      if (f.scope === "mine" && !r.isMine) return false;
       if (f.tiers.length && (!r.listTier || !f.tiers.includes(r.listTier))) return false;
       if (f.ratings.length && (!r.rating || !f.ratings.includes(r.rating))) return false;
       if (!matchesCustomerStatus(r, f.customerStatus)) return false;
