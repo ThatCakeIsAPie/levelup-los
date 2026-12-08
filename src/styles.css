@@ -667,3 +667,108 @@ html[data-backdrop="on"][data-glass="off"] .glass:not([class*="bg-"]) {
   --conv-hue: color-mix(in oklch, var(--danger) var(--conv-red, 0%), var(--amber-strong));
   color: color-mix(in srgb, var(--conv-hue) var(--conv-text-pct, 0%), var(--fg));
 }
+
+/*
+ * Progressive optical blur along the horizontal scroll boundaries of the desktop pipeline board.
+ * Rendered as sibling overlays (never mask-image on the scroller) so glass bands/cards inside
+ * keep full backdrop-filter sampling of the page background.
+ * Each overlay straddles the clip boundary (-16px outside to +48px inside = 64px wide; the
+ * scroller's clip edge sits at 75% from the inner edge), melting the cutoff without a hard line.
+ */
+.board-edge-blur {
+  position: absolute;
+  top: 0;
+  bottom: 0.875rem;
+  width: 4rem;
+  pointer-events: none;
+  z-index: 10;
+}
+.board-edge-blur-left {
+  left: -1rem;
+  --edge-dir: to left;
+}
+.board-edge-blur-right {
+  right: -1rem;
+  --edge-dir: to right;
+}
+.board-edge-blur-layer {
+  position: absolute;
+  inset: 0;
+  opacity: var(--edge-strength, 1);
+  transition: opacity 140ms ease-out;
+}
+.board-edge-blur-1 {
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+  -webkit-mask-image: linear-gradient(
+    var(--edge-dir),
+    transparent 0%,
+    black 38%,
+    black 80%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    var(--edge-dir),
+    transparent 0%,
+    black 38%,
+    black 80%,
+    transparent 100%
+  );
+}
+.board-edge-blur-2 {
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  -webkit-mask-image: linear-gradient(
+    var(--edge-dir),
+    transparent 24%,
+    black 60%,
+    black 83%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    var(--edge-dir),
+    transparent 24%,
+    black 60%,
+    black 83%,
+    transparent 100%
+  );
+}
+.board-edge-blur-3 {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(
+    var(--edge-dir),
+    transparent 48%,
+    black 72%,
+    black 85%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    var(--edge-dir),
+    transparent 48%,
+    black 72%,
+    black 85%,
+    transparent 100%
+  );
+}
+/* Subtle solid-page dissolve when there is no background picture behind the board. */
+.board-edge-blur-scrim {
+  background: linear-gradient(
+    var(--edge-dir),
+    transparent 18%,
+    color-mix(in srgb, var(--app-bg) 82%, transparent) 72%,
+    var(--app-bg) 78%,
+    transparent 100%
+  );
+}
+html[data-backdrop="on"] .board-edge-blur-scrim {
+  display: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .board-edge-blur-1,
+  .board-edge-blur-2,
+  .board-edge-blur-3 {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

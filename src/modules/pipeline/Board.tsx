@@ -1,4 +1,13 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
 import { useNavigate } from "@tanstack/react-router";
@@ -239,31 +248,36 @@ export function BoardView({
     }
     return map;
   }, [stepConversions]);
+  const edges = useEdgeScrollProgress(scroller, desktop, shown.bands.length);
 
   return (
     <>
       {desktop ? (
-        <div
-          ref={scroller}
-          className="glass-scrollbar min-w-0 w-full overflow-x-auto px-1 pb-3 pt-1"
-          aria-label={label}
-        >
-          <div className="flex w-max items-start gap-4">
-            {shown.bands.map((band) => (
-              <DesktopBand
-                key={band.milestone}
-                band={band}
-                month={month}
-                isThisMonth={isThisMonth}
-                registered={shown.registered}
-                milestoneConversion={milestoneStepByTarget.get(band.milestone)}
-                columnConversions={columnConversions}
-                onClickConversion={onClickConversion}
-                onClickColumnConversion={onClickColumnConversion}
-                ctx={ctx}
-              />
-            ))}
+        <div className="relative min-w-0 w-full">
+          <div
+            ref={scroller}
+            className="glass-scrollbar min-w-0 w-full overflow-x-auto px-1 pb-3 pt-1"
+            aria-label={label}
+          >
+            <div className="flex w-max items-start gap-4">
+              {shown.bands.map((band) => (
+                <DesktopBand
+                  key={band.milestone}
+                  band={band}
+                  month={month}
+                  isThisMonth={isThisMonth}
+                  registered={shown.registered}
+                  milestoneConversion={milestoneStepByTarget.get(band.milestone)}
+                  columnConversions={columnConversions}
+                  onClickConversion={onClickConversion}
+                  onClickColumnConversion={onClickColumnConversion}
+                  ctx={ctx}
+                />
+              ))}
+            </div>
           </div>
+          <BoardEdgeBlur side="left" strength={edges.left} />
+          <BoardEdgeBlur side="right" strength={edges.right} />
         </div>
       ) : (
         <div className="flex min-w-0 flex-col gap-2">
@@ -1179,5 +1193,75 @@ function DragGhost({ drag }: { drag: DragInfo }) {
       <Sensitive kind="name">{drag.name}</Sensitive>
     </div>,
     document.body,
+  );
+}
+
+const EDGE_RAMP_PX = 48;
+
+function useEdgeScrollProgress(
+  scroller: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+  layoutKey: number,
+) {
+  const [edges, setEdges] = useState({ left: 0, right: 0 });
+
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el || !enabled) {
+      setEdges((prev) => (prev.left === 0 && prev.right === 0 ? prev : { left: 0, right: 0 }));
+      return;
+    }
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const leftRaw = maxScroll > 2 ? Math.min(1, el.scrollLeft / EDGE_RAMP_PX) : 0;
+    const rightRaw =
+      maxScroll > 2 ? Math.min(1, Math.max(0, maxScroll - el.scrollLeft) / EDGE_RAMP_PX) : 0;
+    const left = Math.round(leftRaw * 50) / 50;
+    const right = Math.round(rightRaw * 50) / 50;
+    setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, [scroller, enabled]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !enabled) {
+      setEdges((prev) => (prev.left === 0 && prev.right === 0 ? prev : { left: 0, right: 0 }));
+      return;
+    }
+    measure();
+    const raf = requestAnimationFrame(measure);
+    el.addEventListener("scroll", measure, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+      const inner = el.firstElementChild;
+      if (inner) ro.observe(inner);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("scroll", measure);
+      ro?.disconnect();
+    };
+  }, [scroller, enabled, layoutKey, measure]);
+
+  return edges;
+}
+
+function BoardEdgeBlur({ side, strength }: { side: "left" | "right"; strength: number }) {
+  if (strength <= 0.01) return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-board-edge={side}
+      className={cn(
+        "board-edge-blur",
+        side === "left" ? "board-edge-blur-left" : "board-edge-blur-right",
+      )}
+      style={{ "--edge-strength": strength } as CSSProperties}
+    >
+      <span className="board-edge-blur-layer board-edge-blur-1" />
+      <span className="board-edge-blur-layer board-edge-blur-2" />
+      <span className="board-edge-blur-layer board-edge-blur-3" />
+      <span className="board-edge-blur-layer board-edge-blur-scrim" />
+    </div>
   );
 }
