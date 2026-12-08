@@ -130,7 +130,7 @@ select pg_temp.as_postgres();
 select is(pg_temp.try_as(2, format($$select public.move_pipeline_card('prb', %L)$$, c)), '22023', 'Bo cannot go to ' || c)
   from unnest(array['contact', 'first_meeting', 'first_plan', 'not_contacted', 'referral_source', 'not_interested', 'do_not_contact',
                     's-info', 's-xav', 'no-such-column']) c;
-select is(pg_temp.try_as(2, $$select public.move_pipeline_card('prcu', 'registered')$$), '22023', 'a customer person never moves on this board');
+select is(pg_temp.try_as(2, $$select public.move_pipeline_card('pre', 'not_now')$$), '22023', 'a registered person cannot move to not_now');
 select pg_temp.as_postgres();
 select is(pg_temp.card('prb'), 'registered', 'nothing moved');
 

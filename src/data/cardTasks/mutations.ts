@@ -6,13 +6,14 @@
  * needs a date; ticking stamps who and when; a note is never edited and only its author deletes it.
  */
 import { IS_SUPABASE } from "@/lib/config";
-import { usePeopleStore } from "@/stores/peopleStore";
-import { visibleIdSet } from "../access";
+import { isArchived, isContact, usePeopleStore } from "@/stores/peopleStore";
+import { contactOwnerId } from "../access";
+import { getVisibleIdSet } from "../people";
 import { updateChat } from "../chat/store";
 import type { Notification } from "../chat/types";
 import { getViewer } from "../session";
-import { customerPipeline } from "../customerPipeline/store";
-import { visibleEntries } from "../customerPipeline/rules";
+import { canEditContactFor, canEditRecruitingFor, getUplinePrivacyMap } from "../uplinePrivacy";
+import { visibleCustomerContacts } from "../customerPipeline/rules";
 import { registeredInProgress } from "../pipeline/inProgress";
 import { cardTasks, updateCardTasks } from "./store";
 import {
@@ -94,16 +95,22 @@ export function cardOwner(ref: CardRef): { ownerId: string | null } | undefined 
   const viewer = getViewer();
   if (!viewer || viewer.role === "candidate") return undefined;
   const people = usePeopleStore.getState().people;
+  const privacy = getUplinePrivacyMap();
   if (ref.board === "recruiting") {
-    if (!visibleIdSet(people, viewer).has(ref.id)) return undefined;
+    if (!getVisibleIdSet().has(ref.id)) return undefined;
     const p = people.find((x) => x.id === ref.id);
-    // A prospect, or a registered person whose card is in progress after Registered (src/data/pipeline/afterRegistered).
-    return p?.bizClass === "prospect" || (p && registeredInProgress(p))
-      ? { ownerId: p.sponsorId ?? null }
-      : undefined;
+    if (!p || isArchived(p)) return undefined;
+    if (isContact(p)) {
+      return canEditRecruitingFor(viewer, p, privacy, people)
+        ? { ownerId: contactOwnerId(p) }
+        : undefined;
+    }
+    // A registered person whose card is in progress after Registered (src/data/pipeline/afterRegistered).
+    return registeredInProgress(p) ? { ownerId: p.sponsorId ?? null } : undefined;
   }
-  const e = visibleEntries(customerPipeline().entries, people, viewer).find((x) => x.id === ref.id);
-  return e ? { ownerId: e.ownerId } : undefined;
+  const c = visibleCustomerContacts(people, viewer, privacy).find((x) => x.id === ref.id);
+  if (!c || !canEditContactFor(viewer, c, privacy, people)) return undefined;
+  return { ownerId: contactOwnerId(c) };
 }
 
 /** Whether the viewer may see and edit this card's tasks and notes. */

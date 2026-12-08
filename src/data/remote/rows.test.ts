@@ -127,7 +127,7 @@ describe("row mappers", () => {
       ownerId: "4",
       sponsorId: "4",
     });
-    expect(row.sponsor_id).toBeNull();
+    expect(row.sponsor_id).toBe("4");
     expect(row.owner_id).toBe("4");
     const ibo = m.personToRow({ id: "i", name: "I", bizClass: "ibo", ownerId: "4" });
     expect(ibo.owner_id).toBeNull();
@@ -155,16 +155,12 @@ describe("row mappers", () => {
   });
 });
 
-describe("customer pipeline row mappers", () => {
-  it("round-trip every seed list entry, step, card and move", async () => {
+describe("customer pipeline & upline privacy row mappers", () => {
+  it("round-trip every seed step, card (with revisit), move, and upline_privacy row", async () => {
     const { seedCustomerPipeline } = await import("@/data/customerPipeline/seed");
-    const data = seedCustomerPipeline(seedPeople());
-    for (const e of data.entries) {
-      const row = m.listEntryToRow(e);
-      expect(m.listEntryToRow(m.listEntryFromRow(row))).toEqual(row);
-      // The customer link is the database's: never sent.
-      expect("customer_id" in row).toBe(false);
-    }
+    const { seedSettings } = await import("@/data/pipeline/seed");
+    const people = seedPeople();
+    const data = seedCustomerPipeline(people);
     for (const s of data.steps) expect(m.customerStepFromRow(m.customerStepToRow(s))).toEqual(s);
     for (const c of data.cards) {
       const row = m.customerCardToRow(c);
@@ -173,8 +169,22 @@ describe("customer pipeline row mappers", () => {
     for (const mv of data.moves) {
       expect(m.customerMoveFromRow(m.customerMoveToRow(mv))).toEqual(mv);
     }
-    const p = seedPeople().find((x) => x.id === "c2")!;
-    expect(m.personToRow(p).ditto_since).toBe(p.dittoSince);
+    for (const ts of seedSettings()) {
+      const row = m.teamSettingToRow(ts);
+      expect(m.teamSettingToRow(m.teamSettingFromRow(row))).toEqual(row);
+    }
+    const priv = {
+      personId: "4",
+      contactsAccess: "view" as const,
+      salesAccess: "totals_only" as const,
+      recruitingAccess: "private" as const,
+      updatedAt: "2026-11-10T12:00:00.000Z",
+    };
+    expect(m.uplinePrivacyFromRow(m.uplinePrivacyToRow(priv))).toEqual(priv);
+    const p = people.find((x) => x.id === "c2")!;
+    const pRow = m.personToRow(p);
+    expect(pRow.ditto_since).toBe(p.dittoSince);
+    expect(pRow.owner_id).toBe(pRow.sponsor_id);
   });
 });
 

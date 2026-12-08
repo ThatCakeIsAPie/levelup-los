@@ -8,7 +8,7 @@
  * the connector role may execute, or one `public.agent_*` tool run as the person.
  */
 
-export type Access = "read" | "write";
+export type Access = "read" | "write" | "delete";
 
 /** A live connection, found by the hash of its key. */
 export interface Connection {

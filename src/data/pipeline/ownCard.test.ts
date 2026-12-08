@@ -33,7 +33,7 @@ const card = (id: string) => pipeline().cards.find((c) => c.personId === id);
 beforeEach(() => {
   usePeopleStore.setState({ people: seedPeople() });
   usePipelineStore.setState(emptyPipeline());
-  useCustomerPipelineStore.setState({ entries: [], cards: [], moves: [], steps: [], hides: [] });
+  useCustomerPipelineStore.setState({ cards: [], moves: [], steps: [], hides: [] });
   useCardTasksStore.setState({ tasks: [], notes: [] });
 });
 

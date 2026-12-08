@@ -48,7 +48,7 @@ const addStep = (label = "Activated") => {
 beforeEach(() => {
   usePeopleStore.setState({ people: seedPeople() });
   usePipelineStore.setState(emptyPipeline());
-  useCustomerPipelineStore.setState({ entries: [], cards: [], moves: [], steps: [], hides: [] });
+  useCustomerPipelineStore.setState({ cards: [], moves: [], steps: [], hides: [] });
   useCardTasksStore.setState({ tasks: [], notes: [] });
   as("2");
 });
@@ -218,12 +218,13 @@ describe("tasks and notes on a registered person's card", () => {
     expect(addCardTask(ref, { title: "Call" }).ok).toBe(false);
   });
   it("work while the card is in progress: registered since the cutoff, or in a step", () => {
+    const startBefore = person("4").businessStartDate;
     const id = addStep();
-    expect(canEditCard(ref)).toBe(false); // registered in January: finished
+    expect(canEditCard(ref)).toBe(false); // registered before the cutoff: finished
     setPerson("4", { businessStartDate: localDate() });
     expect(canEditCard(ref)).toBe(true);
     expect(addCardTask(ref, { title: "Call" }).ok).toBe(true);
-    setPerson("4", { businessStartDate: "2026-01-08" });
+    setPerson("4", { businessStartDate: startBefore });
     expect(canEditCard(ref)).toBe(false);
     expect(movePipelineCard("4", id).ok).toBe(true);
     expect(canEditCard(ref)).toBe(true);

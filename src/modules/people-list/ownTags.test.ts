@@ -20,14 +20,22 @@ import {
   type PersonRow,
 } from "./model";
 
-// Maria (the viewer) carries two tags the viewer must never see on herself; Anita carries one of the same.
 const P = (id: string, extra: Partial<CrmPerson> = {}) =>
   ({ id, name: id, bizClass: "ibo", ...extra }) as CrmPerson;
 const row = (p: CrmPerson, extra: Partial<PersonRow> = {}): PersonRow =>
   ({
     person: p,
+    segment: "team",
+    archived: false,
     stage: p.bizClass,
     type: null,
+    listTier: null,
+    rating: null,
+    spend: { ltv: 0, monthlyAvgSpend: 0, saleCount: 0, hasSales: false },
+    customerStatus: { key: "not_contacted", label: "Not contacted yet", onDitto: false },
+    recruitingStatus: { key: "registered", label: "IBO", inPipeline: false, isPrivate: false },
+    canEdit: true,
+    canArchive: false,
     referralSource: false,
     isSelf: false,
     attention: new Set(),
@@ -39,7 +47,7 @@ const row = (p: CrmPerson, extra: Partial<PersonRow> = {}): PersonRow =>
 
 const maria = P("maria", { tags: ["Needs encouragement", "Referral source"], location: "Austin" });
 const anita = P("anita", { tags: ["Needs encouragement"] });
-const mine = row(maria, { isSelf: true, referralSource: true }); // even if a row said so
+const mine = row(maria, { isSelf: true, referralSource: true });
 const hers = row(anita);
 const rows = [mine, hers];
 const f = (q: string): Filters => ({ ...DEFAULT_FILTERS, q });
@@ -53,10 +61,10 @@ describe("People list: nobody sees their own tags", () => {
   });
 
   it("search by a tag never matches your own row, and still matches others", () => {
-    const found = (q: string) => filterRows(rows, "business", f(q)).map((r) => r.person.id);
+    const found = (q: string) => filterRows(rows, "team", f(q)).map((r) => r.person.id);
     expect(found("needs")).toEqual(["anita"]);
     expect(found("referral source")).toEqual([]);
-    expect(found("austin")).toEqual(["maria"]); // your own location is not a tag
+    expect(found("austin")).toEqual(["maria"]);
   });
 
   it("bulk tagging skips you, in the existing skipped-rows wording", () => {
@@ -74,7 +82,7 @@ describe("People list: nobody sees their own tags", () => {
 
   it("the CSV leaves your own Tags cell empty and writes no derived Referral source", () => {
     saved.length = 0;
-    exportRowsCsv(rows, "people");
+    exportRowsCsv(rows, "team");
     const [head, ...lines] = saved[0].csv.trim().split(/\r?\n/);
     const col = head.split(",").indexOf("Tags");
     expect(lines.map((l) => l.split(",")[col].replaceAll('"', ""))).toEqual([

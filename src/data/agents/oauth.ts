@@ -102,7 +102,9 @@ export function isRegisteredRedirectUri(
 export function defaultAccessFromScope(scope?: string): AgentAccess {
   if (!scope) return "write";
   const tokens = scope.split(/\s+/).filter(Boolean);
-  if (tokens.includes("crm:read") && !tokens.includes("crm:write")) return "read";
+  if (tokens.includes("crm:delete")) return "delete";
+  if (tokens.includes("crm:write")) return "write";
+  if (tokens.includes("crm:read")) return "read";
   return "write";
 }
 
