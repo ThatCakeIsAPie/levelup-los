@@ -150,13 +150,25 @@ export function RadialPieMenu({
         top: cy - PIE_HALF,
       }}
     >
+      {/* Circular frosted backdrop lens behind the 3-sector ring so node text underneath blurs out */}
+      <div
+        aria-hidden="true"
+        className="radial-pie-backdrop pointer-events-none absolute rounded-full"
+        style={{
+          left: PIE_HALF - PIE_R_OUTER,
+          top: PIE_HALF - PIE_R_OUTER,
+          width: PIE_R_OUTER * 2,
+          height: PIE_R_OUTER * 2,
+        }}
+      />
+
       {/* Decorative SVG 3-sector ring */}
       <svg
         width={PIE_SIZE}
         height={PIE_SIZE}
         viewBox={`0 0 ${PIE_SIZE} ${PIE_SIZE}`}
         aria-hidden="true"
-        className="pointer-events-none block drop-shadow-md"
+        className="pointer-events-none relative block drop-shadow-md"
       >
         {SECTORS.map((s) => {
           const disabled = s.id !== "profile" && !canOpenPipelines;

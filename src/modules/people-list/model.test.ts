@@ -144,6 +144,7 @@ describe("list search params", () => {
     });
     expect(s).toEqual({
       seg: "team",
+      scope: undefined,
       q: undefined,
       tier: undefined,
       rating: undefined,
@@ -167,6 +168,7 @@ describe("list search params", () => {
     });
     expect(searchFromFilters(segment, filters)).toEqual({
       seg: "team",
+      scope: undefined,
       q: undefined,
       tier: undefined,
       rating: undefined,
@@ -190,6 +192,7 @@ describe("list search params", () => {
   it("normalizes malformed query params safely to contacts defaults", () => {
     const clean = validatePeopleSearch({
       seg: "invalid_seg",
+      scope: "everyone",
       tier: "Z,99",
       rating: "boiling",
       stage: "bogus",
@@ -203,6 +206,7 @@ describe("list search params", () => {
     });
     expect(clean).toEqual({
       seg: undefined,
+      scope: undefined,
       q: undefined,
       tier: undefined,
       rating: undefined,
@@ -219,6 +223,15 @@ describe("list search params", () => {
     const { segment, filters } = filtersFromSearch(clean);
     expect(segment).toBe("contacts");
     expect(filters).toEqual(DEFAULT_FILTERS);
+  });
+
+  it("round-trips personal contacts scope (?scope=mine) and drops it on team segment", () => {
+    const clean = validatePeopleSearch({ scope: "mine" });
+    expect(clean.scope).toBe("mine");
+    const parsed = filtersFromSearch(clean);
+    expect(parsed.filters.scope).toBe("mine");
+    expect(searchFromFilters("contacts", parsed.filters).scope).toBe("mine");
+    expect(filtersFromSearch({ seg: "team", scope: "mine" }).filters.scope).toBe("team");
   });
 
   it("drops team stages on contacts and a sort the segment doesn't have", () => {
@@ -242,6 +255,19 @@ describe("filters", () => {
     expect(ids(filterRows(rows, "team", f({})))).toEqual(["anita", "jamal", "lena", "maria"]);
     expect(ids(filterRows(rows, "team", f({ stages: ["apprentice"] })))).toEqual(["jamal", "lena"]);
     expect(ids(filterRows(rows, "contacts", f({})))).toEqual(["carlos", "cy", "pat"]);
+  });
+
+  it("filters contacts to only your own when scope is mine", () => {
+    const scoped = rows.map((r) => ({
+      ...r,
+      isMine: r.person.id === "carlos" || r.person.id === "cy",
+    }));
+    expect(ids(filterRows(scoped, "contacts", f({ scope: "team" })))).toEqual([
+      "carlos",
+      "cy",
+      "pat",
+    ]);
+    expect(ids(filterRows(scoped, "contacts", f({ scope: "mine" })))).toEqual(["carlos", "cy"]);
   });
 
   it("filters contacts by tier, heat, customer status, recruiting status, LTV and archived", () => {

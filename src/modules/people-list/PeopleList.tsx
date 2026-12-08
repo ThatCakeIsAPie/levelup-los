@@ -85,6 +85,7 @@ export function PeopleList({
     onSearch(
       searchFromFilters(s, {
         ...filters,
+        scope: "team",
         stages: [],
         tiers: [],
         ratings: [],
@@ -102,17 +103,27 @@ export function PeopleList({
     onSearch(
       searchFromFilters(segment, {
         ...DEFAULT_FILTERS,
+        scope: filters.scope,
         archived: filters.archived,
         sort: DEFAULT_FILTERS.sort,
       }),
     );
 
   const segmentRows = useMemo(
-    () => rows.filter((r) => inSegment(r, segment, segment === "contacts" && filters.archived)),
-    [rows, segment, filters.archived],
+    () =>
+      rows.filter(
+        (r) =>
+          inSegment(r, segment, segment === "contacts" && filters.archived) &&
+          (segment !== "contacts" || filters.scope !== "mine" || !!r.isMine),
+      ),
+    [rows, segment, filters.archived, filters.scope],
   );
-  const activeContactCount = rows.filter((r) => inSegment(r, "contacts", false)).length;
-  const archivedCount = rows.filter((r) => inSegment(r, "contacts", true)).length;
+  const activeContactCount = rows.filter(
+    (r) => inSegment(r, "contacts", false) && (filters.scope !== "mine" || !!r.isMine),
+  ).length;
+  const archivedCount = rows.filter(
+    (r) => inSegment(r, "contacts", true) && (filters.scope !== "mine" || !!r.isMine),
+  ).length;
   const teamMemberCount = rows.filter((r) => inSegment(r, "team") && !r.isSelf).length;
   const teamCount = rows.filter((r) => inSegment(r, "team")).length;
 
