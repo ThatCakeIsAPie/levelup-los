@@ -40,6 +40,7 @@ import {
   activeFilterCount,
   toggleAttention,
   type AttentionFilter,
+  type ContactsScope,
   type CustomerStatusFilter,
   type Filters,
   type RatingFilter,
@@ -152,6 +153,47 @@ function ArchivedToggle({
       >
         Archived
         {archivedCount > 0 && <span className="tabular-nums text-faint">{archivedCount}</span>}
+      </button>
+    </div>
+  );
+}
+
+function ContactsScopeToggle({
+  scope,
+  onChange,
+}: {
+  scope: ContactsScope;
+  onChange: (next: ContactsScope) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Contacts scope"
+      className="inline-grid grid-cols-2 gap-0.5 rounded-[10px] bg-surface-2 p-[3px]"
+    >
+      <button
+        type="button"
+        aria-pressed={scope === "team"}
+        onClick={() => onChange("team")}
+        className={cn(
+          "rounded-lg px-2.5 py-1 text-[12px] font-semibold text-muted-foreground transition-colors hover:text-foreground",
+          scope === "team" && "bg-surface text-foreground shadow-xs",
+          FOCUS,
+        )}
+      >
+        Team
+      </button>
+      <button
+        type="button"
+        aria-pressed={scope === "mine"}
+        onClick={() => onChange("mine")}
+        className={cn(
+          "rounded-lg px-2.5 py-1 text-[12px] font-semibold text-muted-foreground transition-colors hover:text-foreground",
+          scope === "mine" && "bg-surface text-foreground shadow-xs",
+          FOCUS,
+        )}
+      >
+        Personal
       </button>
     </div>
   );
@@ -608,6 +650,9 @@ export function DesktopToolbar(p: ToolbarProps) {
           segment={segment}
           className="w-[300px] max-w-full flex-[0_1_300px]"
         />
+        {segment === "contacts" && p.canSeeTeam && (
+          <ContactsScopeToggle scope={filters.scope} onChange={(scope) => setFilters({ scope })} />
+        )}
         {segment === "contacts" && (
           <ArchivedToggle
             archived={filters.archived}
@@ -742,7 +787,13 @@ export function PhoneToolbar(p: ToolbarProps) {
         </Button>
       </div>
       {segment === "contacts" ? (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {p.canSeeTeam && (
+            <ContactsScopeToggle
+              scope={filters.scope}
+              onChange={(scope) => setFilters({ scope })}
+            />
+          )}
           <ArchivedToggle
             archived={filters.archived}
             archivedCount={p.archivedCount}

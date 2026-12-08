@@ -242,38 +242,40 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
   );
 
   return (
-    <section
-      aria-label="Monthly goal"
-      className={cn(
-        "relative mx-auto w-full max-w-md rounded-xl border border-line bg-surface px-3 py-1.5 shadow-xs transition-colors",
-        goals.canEdit && !editing && "hover:border-primary/40",
-      )}
-    >
-      {goals.canEdit && !editing ? (
-        <button
-          type="button"
-          onClick={openEditor}
-          title={`Click to edit ${goalTitle.toLowerCase()}`}
-          aria-label={
-            activeGoal != null
-              ? `Edit ${goalTitle.toLowerCase()}`
-              : isPersonalScope
-                ? "Set a personal goal"
-                : "Set team goal"
-          }
-          className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          {goalSummary}
-        </button>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">{goalSummary}</div>
-      )}
+    <div className="relative mx-auto w-full max-w-md">
+      <section
+        aria-label="Monthly goal"
+        className={cn(
+          "glass w-full rounded-xl border border-line bg-surface px-3 py-1.5 shadow-xs transition-colors",
+          goals.canEdit && !editing && "hover:border-primary/40",
+        )}
+      >
+        {goals.canEdit && !editing ? (
+          <button
+            type="button"
+            onClick={openEditor}
+            title={`Click to edit ${goalTitle.toLowerCase()}`}
+            aria-label={
+              activeGoal != null
+                ? `Edit ${goalTitle.toLowerCase()}`
+                : isPersonalScope
+                  ? "Set a personal goal"
+                  : "Set team goal"
+            }
+            className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            {goalSummary}
+          </button>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">{goalSummary}</div>
+        )}
+      </section>
 
       {goals.canEdit && editing ? (
         <form
           onSubmit={handleSave}
           noValidate
-          className="mt-2.5 flex flex-col gap-2 border-t border-line-2 pt-2.5 xl:absolute xl:inset-x-0 xl:top-full xl:z-20 xl:mt-1.5 xl:rounded-xl xl:border xl:border-line xl:bg-surface xl:p-3 xl:shadow-lg"
+          className="glass glass-reading mt-1.5 flex flex-col gap-2 rounded-xl border border-line bg-popover p-3 text-popover-foreground shadow-lg xl:absolute xl:inset-x-0 xl:top-full xl:z-30"
         >
           <div className="flex flex-wrap items-center gap-2">
             <label
@@ -342,6 +344,6 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
           ) : null}
         </form>
       ) : null}
-    </section>
+    </div>
   );
 }
