@@ -109,8 +109,12 @@ end $$;`;
 type ColType = "text" | "date" | "ts" | "num" | "bool" | "json" | "textarr";
 
 const str = (s: string) => `'${s.replace(/'/g, "''")}'`;
-const dateExpr = (iso: string) =>
-  `seed_tmp.d(${differenceInCalendarDays(parseDate(iso.slice(0, 10)), parseDate(TODAY))})`;
+const dateExpr = (iso: string) => {
+  const day = iso.slice(0, 10);
+  const offset = differenceInCalendarDays(parseDate(day), parseDate(TODAY));
+  if (offset <= 0 && day.slice(0, 7) === TODAY.slice(0, 7)) return `seed_tmp.dm(${offset})`;
+  return `seed_tmp.d(${offset})`;
+};
 /** A "YYYY-MM" month as the same number of months before the reset month. */
 const monthExpr = (month: string) => {
   const k =
@@ -221,6 +225,14 @@ create schema if not exists seed_tmp;
 -- Today in the workspace's time zone, plus n days.
 create or replace function seed_tmp.d(n integer) returns date language sql stable
   as $$ select (now() at time zone ${str(TIMEZONE)})::date + n $$;
+-- Today in the workspace's time zone plus n days, never earlier than the 1st of
+-- that month (prevents "this month" seed rows from spilling into last month when
+-- seed.sql is generated in UTC or reset on an earlier day of the month).
+create or replace function seed_tmp.dm(n integer) returns date language sql stable
+  as $$ select greatest(
+    date_trunc('month', (now() at time zone ${str(TIMEZONE)})::timestamp)::date,
+    (now() at time zone ${str(TIMEZONE)})::date + n
+  ) $$;
 -- now() plus n seconds (negative = past).
 create or replace function seed_tmp.ts(n bigint) returns timestamptz language sql stable
   as $$ select now() + make_interval(secs => n) $$;
