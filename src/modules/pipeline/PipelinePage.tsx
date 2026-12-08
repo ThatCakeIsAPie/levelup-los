@@ -257,11 +257,11 @@ export function PipelinePage({
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-[1440px] flex-col gap-4 px-4 py-4 lg:px-6">
-      {/* Compact unified pipeline header (F9) */}
+      {/* Compact unified pipeline header (F9): Toggles | Goal | Actions on one row on wide screens */}
       <header className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:flex-nowrap xl:gap-2.5 2xl:gap-3">
           {/* Unified segmented toggles: Pipeline | Scope | View */}
-          <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs">
+          <div className="order-1 inline-flex max-w-full shrink-0 flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs">
             <div
               role="group"
               aria-label="Pipeline type"
@@ -277,7 +277,7 @@ export function PipelinePage({
                   setOpenPersonId(null);
                   onUpdateSearch({ board: "customer" });
                 }}
-                className="h-7 rounded-lg px-2.5 text-xs font-semibold"
+                className="h-7 rounded-lg px-2 text-xs font-semibold"
               >
                 Customer
               </Button>
@@ -297,14 +297,14 @@ export function PipelinePage({
                   setOpenPersonId(null);
                   onUpdateSearch({ board: "recruiting" });
                 }}
-                className="h-7 gap-1 rounded-lg px-2.5 text-xs font-semibold"
+                className="h-7 gap-1 rounded-lg px-2 text-xs font-semibold"
               >
                 {!recruitingUnlocked ? <Lock className="h-3 w-3" aria-hidden="true" /> : null}
                 <span>Recruiting</span>
               </Button>
             </div>
 
-            <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
+            <span className="h-4 w-px bg-line" aria-hidden="true" />
 
             <div role="group" aria-label="Scope" className="inline-flex items-center gap-0.5">
               <Button
@@ -313,7 +313,7 @@ export function PipelinePage({
                 variant={scopeProp !== "mine" ? "secondary" : "ghost"}
                 aria-pressed={scopeProp !== "mine"}
                 onClick={() => onUpdateSearch({ scope: "team" })}
-                className="h-7 rounded-lg px-2 text-xs"
+                className="h-7 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
               >
                 Team
               </Button>
@@ -323,13 +323,13 @@ export function PipelinePage({
                 variant={scopeProp === "mine" ? "secondary" : "ghost"}
                 aria-pressed={scopeProp === "mine"}
                 onClick={() => onUpdateSearch({ scope: "mine" })}
-                className="h-7 rounded-lg px-2 text-xs"
+                className="h-7 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
               >
                 Personal
               </Button>
             </div>
 
-            <span className="mx-0.5 hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
+            <span className="hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
 
             <div role="group" aria-label="View" className="inline-flex items-center gap-0.5">
               <Button
@@ -338,7 +338,7 @@ export function PipelinePage({
                 variant={activeView === "board" ? "secondary" : "ghost"}
                 aria-pressed={activeView === "board"}
                 onClick={() => onUpdateSearch({ view: "board" })}
-                className="h-7 gap-1 rounded-lg px-2 text-xs"
+                className="h-7 gap-1 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
               >
                 <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
                 Board
@@ -349,7 +349,7 @@ export function PipelinePage({
                 variant={activeView === "list" ? "secondary" : "ghost"}
                 aria-pressed={activeView === "list"}
                 onClick={() => onUpdateSearch({ view: "list" })}
-                className="h-7 gap-1 rounded-lg px-2 text-xs"
+                className="h-7 gap-1 rounded-lg px-2 text-xs xl:px-1.5 2xl:px-2"
               >
                 <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 List
@@ -357,8 +357,20 @@ export function PipelinePage({
             </div>
           </div>
 
+          {/* Center Goal Card (F10): sits between toggles and actions on wide screens, below on mobile */}
+          {!isRecruitingLockedView && !isPrivateDownline ? (
+            <div className="order-3 w-full xl:order-2 xl:min-w-[240px] xl:flex-1">
+              <GoalHeader
+                board={activeBoard}
+                scope={activeScope}
+                month={month}
+                inspectedName={isDownline ? (inspectedPerson?.name ?? null) : null}
+              />
+            </div>
+          ) : null}
+
           {/* Right Controls: Hotspots + Steps + Month */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="order-2 flex shrink-0 flex-wrap items-center gap-1.5 xl:order-3">
             {!isRecruitingLockedView && !isPrivateDownline ? (
               <Button
                 type="button"
@@ -368,7 +380,7 @@ export function PipelinePage({
                   setConversionFocus(null);
                   setHotspotsOpen(true);
                 }}
-                className="h-8 gap-1.5 text-xs"
+                className="h-8 gap-1.5 px-2.5 text-xs"
               >
                 <Flame className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 Hotspots
@@ -382,7 +394,7 @@ export function PipelinePage({
                 variant="outline"
                 onClick={() => setStepsDialogOpen(true)}
                 title="Customize steps"
-                className="h-8 gap-1.5 text-xs"
+                className="h-8 gap-1.5 px-2.5 text-xs"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                 Steps
@@ -403,7 +415,7 @@ export function PipelinePage({
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-              <span className="min-w-[3.25rem] text-center font-medium tabular-nums">
+              <span className="min-w-[2.5rem] text-center font-medium tabular-nums">
                 {monthName(month, "short")}
               </span>
               <button
@@ -495,14 +507,6 @@ export function PipelinePage({
         </div>
       ) : (
         <>
-          {/* Adaptive Team & Personal Monthly Goal Header (F10) */}
-          <GoalHeader
-            board={activeBoard}
-            scope={activeScope}
-            month={month}
-            inspectedName={isDownline ? (inspectedPerson?.name ?? null) : null}
-          />
-
           {activeBoard === "recruiting" && !isDownline ? <StatRequestsPanel /> : null}
 
           {boardData ? (

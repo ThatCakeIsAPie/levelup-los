@@ -102,7 +102,7 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         to: "/pipeline",
         label: "Customer pipeline",
-        short: "Customer pipeline",
+        short: "Pipeline",
         icon: Kanban,
         pipelineBoard: "customer",
         area: "customers",
@@ -124,7 +124,7 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         to: "/pipeline",
         label: "Recruiting pipeline",
-        short: "Recruiting pipeline",
+        short: "Pipeline",
         icon: Kanban,
         pipelineBoard: "recruiting",
         showWhenLocked: true,

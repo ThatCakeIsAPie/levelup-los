@@ -649,7 +649,15 @@ function TabBar() {
     ? (tabs.find((t) => t.category === openCategory && t.items.length > 1) ?? null)
     : null;
 
-  const cells: ReactNode[] = tabs.map(({ category, items, locked }) => {
+  type TabEntry = (typeof tabs)[number];
+  const leftTabs: (TabEntry | null)[] = tabs.slice(0, 2);
+  const rightTabs: (TabEntry | null)[] = tabs.slice(2, 4);
+  while (leftTabs.length < 2) leftTabs.unshift(null);
+  while (rightTabs.length < 2) rightTabs.push(null);
+
+  const renderTabCell = (entry: TabEntry | null, key: string) => {
+    if (!entry) return <span key={key} aria-hidden="true" />;
+    const { category, items, locked } = entry;
     const { label, icon } = CATEGORY_TAB[category];
     const isMenuOpen = activeMenu?.category === category;
     const on = current === category || isMenuOpen;
@@ -688,42 +696,45 @@ function TabBar() {
         {count > 0 && <span className="sr-only">, {BADGE_LABEL.events(count)}</span>}
       </NavItemLink>
     );
-  });
+  };
 
-  const left = cells.slice(0, 2);
-  const right = cells.slice(2, 4);
-  const gap = (key: string) => <span key={key} aria-hidden="true" />;
-  while (left.length < 2) left.unshift(gap(`gap-l${left.length}`));
-  while (right.length < 2) right.push(gap(`gap-r${right.length}`));
+  // Match the 5-column grid slot (0, 1, 3, 4) of the open tab so its popout
+  // centers right over the icon while staying inside screen edges on outer slots.
+  const activeSlot = activeMenu
+    ? (() => {
+        const lIdx = leftTabs.findIndex((t) => t?.category === activeMenu.category);
+        if (lIdx !== -1) return lIdx;
+        const rIdx = rightTabs.findIndex((t) => t?.category === activeMenu.category);
+        if (rIdx !== -1) return rIdx + 3;
+        return 1;
+      })()
+    : null;
+
+  const slotPlacement: Record<number, string> = {
+    0: "col-start-1 justify-self-start",
+    1: "col-start-2 justify-self-center",
+    3: "col-start-4 justify-self-center",
+    4: "col-start-5 justify-self-end",
+  };
 
   return (
-    <>
-      {activeMenu && (
+    <div className="relative z-40 shrink-0 lg:hidden">
+      {activeMenu && activeSlot !== null && (
         <>
           <div
             aria-hidden="true"
             onClick={() => setOpenCategory(null)}
-            className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-[1px] lg:hidden"
+            className="fixed inset-0 z-30 bg-foreground/15 backdrop-blur-[1px]"
           />
-          <div
-            role="menu"
-            aria-label={`${activeMenu.sectionLabel} pages`}
-            className="glass glass-reading animate-in fade-in-0 slide-in-from-bottom-2 fixed inset-x-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-40 rounded-card border border-line bg-surface p-2 shadow-lg duration-150 lg:hidden"
-          >
-            <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1">
-              <span className="text-[10.5px] font-bold uppercase tracking-[.08em] text-muted-foreground">
-                {activeMenu.sectionLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => setOpenCategory(null)}
-                aria-label={`Close ${activeMenu.sectionLabel} menu`}
-                className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="grid gap-1">
+          <div className="pointer-events-none absolute inset-x-1.5 bottom-full z-50 mb-3 grid grid-cols-5">
+            <div
+              role="menu"
+              aria-label={`${activeMenu.sectionLabel} pages`}
+              className={cn(
+                "animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex w-max min-w-[108px] flex-col-reverse gap-1.5 duration-150",
+                slotPlacement[activeSlot],
+              )}
+            >
               {activeMenu.items.map((item) => {
                 const active = itemActive(item, loc);
                 const n = item.badge ? counts[item.badge] : 0;
@@ -735,23 +746,23 @@ function TabBar() {
                     active={active}
                     onClick={() => setOpenCategory(null)}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                      "glass glass-reading flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-[13px] font-semibold shadow-md transition-colors focus-visible:outline-2 focus-visible:outline-ring",
                       active
-                        ? "bg-primary-soft text-primary-ink"
-                        : "text-foreground hover:bg-surface-2",
+                        ? "border-primary/45 bg-primary-soft text-primary-ink"
+                        : "border-line bg-surface text-foreground hover:bg-surface-2",
                     )}
                   >
                     <item.icon
                       className={cn(
-                        "size-[18px] shrink-0",
+                        "size-4 shrink-0",
                         active ? "text-primary" : "text-muted-foreground",
                       )}
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    <span>{item.short ?? item.label}</span>
                     {item.badge && n > 0 && (
                       <span
-                        className="rounded-full bg-amber px-[7px] text-[11px] font-bold leading-[18px] text-on-amber"
+                        className="rounded-full bg-amber px-1.5 text-[10.5px] font-bold leading-[17px] text-on-amber"
                         aria-label={BADGE_LABEL[item.badge](n)}
                       >
                         {badgeText(n)}
@@ -765,11 +776,11 @@ function TabBar() {
         </>
       )}
       <nav aria-label="Main" className={cn(TAB_BAR, "grid-cols-5")}>
-        {left}
+        {leftTabs.map((t, i) => renderTabCell(t, `gap-l${i}`))}
         <LogFab onOpen={() => setOpenCategory(null)} />
-        {right}
+        {rightTabs.map((t, i) => renderTabCell(t, `gap-r${i}`))}
       </nav>
-    </>
+    </div>
   );
 }
 

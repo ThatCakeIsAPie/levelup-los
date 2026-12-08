@@ -245,7 +245,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
     <section
       aria-label="Monthly goal"
       className={cn(
-        "mx-auto w-full max-w-md rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-xs transition-colors",
+        "relative mx-auto w-full max-w-md rounded-xl border border-line bg-surface px-3 py-1.5 shadow-xs transition-colors",
         goals.canEdit && !editing && "hover:border-primary/40",
       )}
     >
@@ -273,7 +273,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
         <form
           onSubmit={handleSave}
           noValidate
-          className="mt-3 flex flex-col gap-2 border-t border-line-2 pt-3"
+          className="mt-2.5 flex flex-col gap-2 border-t border-line-2 pt-2.5 xl:absolute xl:inset-x-0 xl:top-full xl:z-20 xl:mt-1.5 xl:rounded-xl xl:border xl:border-line xl:bg-surface xl:p-3 xl:shadow-lg"
         >
           <div className="flex flex-wrap items-center gap-2">
             <label
@@ -303,7 +303,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
               aria-label={goalTitle}
               aria-invalid={error ? true : undefined}
               placeholder="e.g. 12"
-              className="h-8 w-24 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="h-8 w-20 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               autoFocus
             />
             <Button type="submit" size="sm" className="h-8">
@@ -330,7 +330,7 @@ export function GoalHeader({ board, scope, month, inspectedName }: GoalHeaderPro
               size="icon"
               onClick={closeEditor}
               aria-label="Cancel goal edit"
-              className="h-7 w-7"
+              className="ml-auto h-7 w-7"
             >
               <X className="h-4 w-4" />
             </Button>

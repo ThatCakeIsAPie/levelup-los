@@ -494,15 +494,11 @@ function DesktopBand({
 }) {
   const m = band.milestone;
   const kind = bandDef(ctx.def, m)?.kind;
-  const regList = band.columns.some((c) => isRegisteredList(ctx.def, c.column, ctx.after));
-  const yours = regList
-    ? registered.cards.filter((r) => ctx.isMine(r.ownerId)).length
-    : band.columns.reduce((n, c) => n + c.cards.filter((x) => ctx.isMine(x.ownerId)).length, 0);
   const showColRates = band.columns.some((c) => columnConversions?.has(c.column.id));
   const bandGlow = !!milestoneConversion && milestoneConversion.severity > 0;
   return (
     <section className="grid gap-2" aria-label={`${bandLabel(ctx.def, m)} band`}>
-      <header className="grid min-h-6 grid-cols-[1fr_auto_1fr] items-center gap-2 px-0.5 text-[12.5px]">
+      <header className="grid min-h-6 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-0.5 text-[12.5px]">
         <div className="flex min-w-0 items-center gap-2">
           <BandBadge def={ctx.def} band={m} />
           <b className="truncate">{bandLabel(ctx.def, m)}</b>
@@ -515,14 +511,7 @@ function DesktopBand({
         ) : (
           <span aria-hidden="true" />
         )}
-        <span className="justify-self-end truncate text-[11.5px] text-muted-foreground">
-          {regList
-            ? `${band.count} ${isThisMonth ? "this month" : `in ${monthName(month, "short")}`}`
-            : kind === "milestone"
-              ? `${band.count} in this band`
-              : band.count}
-          {ctx.markMine && <YoursCount n={yours} />}
-        </span>
+        <span aria-hidden="true" />
       </header>
       <div
         data-band-conversion-tone={milestoneConversion?.tone}
