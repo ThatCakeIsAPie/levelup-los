@@ -724,7 +724,11 @@ function TabBar() {
           <div
             aria-hidden="true"
             onClick={() => setOpenCategory(null)}
-            className="fixed inset-0 z-30 bg-foreground/15 backdrop-blur-[1px]"
+            style={{
+              backdropFilter: "var(--glass-filter)",
+              WebkitBackdropFilter: "var(--glass-filter)",
+            }}
+            className="animate-in fade-in-0 fixed inset-0 z-30 bg-app/55 duration-150"
           />
           <div className="pointer-events-none absolute inset-x-1.5 bottom-full z-50 mb-3 grid grid-cols-5">
             <div
