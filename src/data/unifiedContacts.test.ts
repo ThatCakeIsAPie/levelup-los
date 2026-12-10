@@ -21,7 +21,7 @@ import { rosterToRows } from "@/lib/demoData";
 import { rosterWithout } from "./cascade";
 import { computeContactSpend } from "./crm";
 import { growthPath, monthPv, teamStructure } from "./growth/engine";
-import { archiveContact, getPerson, restoreContact } from "./people";
+import { archiveContact, getPerson, restoreContact, updatePerson } from "./people";
 import { canDropOn, moveChoices } from "./pipeline/boardView";
 import {
   movePipelineCard,
@@ -443,5 +443,47 @@ describe("Growth Path totals_only PV parity & Tier-1 isolation", () => {
       expect(p.ownerId).toBe("1");
       expect(p.sponsorId).toBe("1");
     }
+  });
+
+  it("clearing heat and list tier via updatePerson clears both people and pipeline_cards (respecting recruiting privacy)", () => {
+    as("4"); // Jamal
+    const added = addListEntry({ name: "Clearable Lead", listTier: "A", rating: "warm" });
+    if (!added.ok) throw new Error("failed");
+    const id = added.person.id;
+
+    // Place on recruiting board and set rating so both people and pipeline_cards hold "warm".
+    addContactToRecruiting(id, "contact");
+    updatePerson(id, { rating: "warm" });
+    expect(getPerson(id)?.listTier).toBe("A");
+    expect(getPerson(id)?.rating).toBe("warm");
+    expect(pipeline().cards.find((c) => c.personId === id)?.rating).toBe("warm");
+
+    // Clearing listTier and rating via updatePerson clears both stores.
+    updatePerson(id, { listTier: undefined });
+    updatePerson(id, { rating: undefined });
+    expect(getPerson(id)?.listTier).toBeUndefined();
+    expect(getPerson(id)?.rating).toBeUndefined();
+    expect(pipeline().cards.find((c) => c.personId === id)?.rating).toBeNull();
+
+    // Even if a legacy record had people.rating already undefined while pipeline_cards.rating was stale,
+    // clearing rating via updatePerson still clears pipeline_cards.rating.
+    usePipelineStore.setState({
+      cards: pipeline().cards.map((c) => (c.personId === id ? { ...c, rating: "hot" } : c)),
+    });
+    updatePerson(id, { rating: undefined });
+    expect(pipeline().cards.find((c) => c.personId === id)?.rating).toBeNull();
+
+    // Updating rating via updatePerson also syncs forward to pipeline_cards.
+    updatePerson(id, { rating: "cold" });
+    expect(getPerson(id)?.rating).toBe("cold");
+    expect(pipeline().cards.find((c) => c.personId === id)?.rating).toBe("cold");
+
+    // When upline has recruiting_access = "view" (but contacts_access = "edit"),
+    // editing people.rating does not attempt to write pipeline_cards.
+    setMyUplinePrivacy({ contactsAccess: "edit", recruitingAccess: "view" });
+    as("2"); // Anita (upline)
+    updatePerson(id, { rating: undefined });
+    expect(getPerson(id)?.rating).toBeUndefined();
+    expect(pipeline().cards.find((c) => c.personId === id)?.rating).toBe("cold");
   });
 });

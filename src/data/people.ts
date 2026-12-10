@@ -17,7 +17,12 @@ import { rosterWithout } from "./cascade";
 import { removeCardFollowups } from "./cardTasks/mutations";
 import { usePipelineStore } from "./pipeline/store";
 import { useCustomerPipelineStore } from "./customerPipeline/store";
-import { canArchiveContactFor, getUplinePrivacyMap, useUplinePrivacyMap } from "./uplinePrivacy";
+import {
+  canArchiveContactFor,
+  canEditRecruitingFor,
+  getUplinePrivacyMap,
+  useUplinePrivacyMap,
+} from "./uplinePrivacy";
 import {
   contactOwnerId,
   downlineOf,
@@ -269,6 +274,28 @@ export function addPerson(p: Omit<CrmPerson, "id"> & { id?: string }): CrmPerson
 /** Patch a person. Stage changes are recorded in stageHistory + activity. */
 export function updatePerson(id: string, patch: Partial<CrmPerson>): void {
   usePeopleStore.getState().update(id, withPhone(patch));
+  if ("rating" in patch) {
+    const nextRating = patch.rating ?? null;
+    const cards = usePipelineStore.getState().cards;
+    const existing = cards.find((c) => c.personId === id);
+    if (existing && existing.rating !== nextRating) {
+      const viewer = getViewer();
+      const people = usePeopleStore.getState().people;
+      const person = people.find((p) => p.id === id);
+      const canWriteCard =
+        !viewer ||
+        (id !== viewer.personId &&
+          (!person || canEditRecruitingFor(viewer, person, getUplinePrivacyMap(), people)));
+      if (canWriteCard) {
+        const now = new Date().toISOString();
+        usePipelineStore.setState({
+          cards: cards.map((c) =>
+            c.personId === id ? { ...c, rating: nextRating, updatedAt: now } : c,
+          ),
+        });
+      }
+    }
+  }
 }
 
 export type ArchiveContactResult = { ok: true; undo: () => void } | { ok: false; error: string };
