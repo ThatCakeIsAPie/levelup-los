@@ -101,7 +101,7 @@ export function CardSheet({
   const editingDetails = editingKey === currentKey;
   const canEdit = !readOnly && (card.canEdit ?? true);
   const displayName = person?.name ?? card.name;
-  const currentTier = (person?.listTier ?? card.listTier) as ListTier | null | undefined;
+  const currentTier: ListTier | null = person ? (person.listTier ?? null) : (card.listTier ?? null);
   const currentRating = (person?.rating ?? card.rating) as ContactRating | null | undefined;
   const currentPhone = person?.phone ?? "";
   const currentEmail = person?.email ?? "";
@@ -138,7 +138,7 @@ export function CardSheet({
   const handleTierChange = (next: ListTier | null) => {
     if (!canEdit || !person) return;
     updatePerson(person.id, { listTier: next ?? undefined });
-    if (next) toast.success(`Updated tier to ${next}`);
+    toast.success(next ? `Updated tier to ${next}` : "Cleared tier");
   };
 
   const handleRatingChange = (next: ContactRating | null) => {
@@ -296,7 +296,7 @@ export function CardSheet({
                 List tier
               </span>
               {canEdit ? (
-                <TierPicker value={currentTier ?? null} onChange={handleTierChange} />
+                <TierPicker value={currentTier} onChange={handleTierChange} allowClear />
               ) : currentTier ? (
                 <div>
                   <TierBadge tier={currentTier} />
