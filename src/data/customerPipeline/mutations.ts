@@ -220,13 +220,6 @@ export function updateListEntry(
     ...(patch.rating !== undefined ? { rating: patch.rating ?? undefined } : {}),
     ...(patch.listTier !== undefined ? { listTier: patch.listTier } : {}),
   });
-  if (patch.rating !== undefined && pipeline().cards.some((c) => c.personId === id)) {
-    updatePipeline((s) => ({
-      cards: s.cards.map((c) =>
-        c.personId === id ? { ...c, rating: patch.rating ?? null, updatedAt: now() } : c,
-      ),
-    }));
-  }
   return { ok: true };
 }
 
